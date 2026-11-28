@@ -391,7 +391,7 @@
             }
         </style>
 
-        <div class="scp-waka-widget">
+        <div class="scp-waka-widget" wire:poll.15s>
             {{-- Filter Section --}}
             <div class="scp-filter-section">
                 {{-- Major Tabs/Pills --}}

@@ -5,6 +5,7 @@ namespace App\Filament\Widgets;
 use App\Models\AcademicYear;
 use App\Models\ClassLevel;
 use App\Models\Classroom;
+use App\Models\Journal;
 use App\Models\Major;
 use App\Models\Schedule;
 use App\Models\SchoolSession;
@@ -79,6 +80,16 @@ class WakaScheduleWidget extends Widget
         }
 
         $dayIndex = Carbon::parse($this->selectedDate)->dayOfWeekIso;
+        if ($dayIndex >= 6) {
+            $nextMonday = Carbon::parse($this->selectedDate)->startOfWeek()->addWeek();
+            if (! $activeYear || ! $activeYear->end_date || $nextMonday->lessThanOrEqualTo($activeYear->end_date)) {
+                $this->selectedDate = $nextMonday->toDateString();
+            } else {
+                $this->selectedDate = Carbon::parse($this->selectedDate)->previous(Carbon::FRIDAY)->toDateString();
+            }
+            $dayIndex = Carbon::parse($this->selectedDate)->dayOfWeekIso;
+        }
+
         $this->selectedDay = match ($dayIndex) {
             1 => 'Senin',
             2 => 'Selasa',
@@ -158,9 +169,40 @@ class WakaScheduleWidget extends Widget
         }
     }
 
+    public function updatedSelectedDay(?string $day): void
+    {
+        $dayOffset = match ($day) {
+            'Senin' => 0,
+            'Selasa' => 1,
+            'Rabu' => 2,
+            'Kamis' => 3,
+            'Jumat' => 4,
+            default => null,
+        };
+
+        if ($dayOffset === null) {
+            return;
+        }
+
+        $baseDate = filled($this->selectedDate)
+            ? Carbon::parse($this->selectedDate)->startOfDay()
+            : Carbon::today();
+        $targetDate = $baseDate->copy()->startOfWeek()->addDays($dayOffset);
+
+        $selectedYear = AcademicYear::find($this->selectedAcademicYearId);
+        if ($selectedYear && $selectedYear->start_date && $targetDate->isBefore($selectedYear->start_date)) {
+            $targetDate = $selectedYear->start_date->copy();
+        } elseif ($selectedYear && $selectedYear->end_date && $targetDate->isAfter($selectedYear->end_date)) {
+            $targetDate = $selectedYear->end_date->copy();
+        }
+
+        $this->selectedDate = $targetDate->toDateString();
+    }
+
     public function setDay(string $day): void
     {
         $this->selectedDay = $day;
+        $this->updatedSelectedDay($day);
     }
 
     public function setStatus(string $status): void
@@ -224,7 +266,6 @@ class WakaScheduleWidget extends Widget
             'classroom.rombel',
             'teacher',
             'room',
-            'journals' => fn ($q) => $q->whereDate('date', $targetDate),
         ])
             ->where('day_of_week', $this->selectedDay ?? 'Senin')
             ->where('cycle_type', $this->selectedCycle ?? $config->active_cycle);
@@ -247,8 +288,17 @@ class WakaScheduleWidget extends Widget
 
         $daySessions = SchoolSession::getSessionsForDay($this->selectedDay ?? 'Senin');
 
-        $allSchedules = $query->orderBy('start_time')->get()->map(function (Schedule $schedule) use ($targetDate, $now, $isFuture, $isToday, $daySessions) {
-            $journal = $schedule->journals->first();
+        $rawSchedules = $query->orderBy('start_time')->get();
+        $scheduleIds = $rawSchedules->pluck('id')->filter()->all();
+        $journalsBySchedule = ! empty($scheduleIds)
+            ? Journal::whereIn('schedule_id', $scheduleIds)
+                ->whereDate('date', $targetDate->toDateString())
+                ->get()
+                ->keyBy('schedule_id')
+            : collect();
+
+        $allSchedules = $rawSchedules->map(function (Schedule $schedule) use ($targetDate, $now, $isFuture, $isToday, $daySessions, $journalsBySchedule) {
+            $journal = $journalsBySchedule->get($schedule->id);
             $hasJournal = $journal !== null;
 
             $startSession = $schedule->start_session ? ($daySessions[$schedule->start_session] ?? null) : null;
