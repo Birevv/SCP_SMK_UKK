@@ -3,10 +3,12 @@
 namespace App\Filament\Widgets;
 
 use App\Filament\Pages\JournalHistory;
+use App\Models\AcademicYear;
 use App\Models\Journal;
 use App\Models\Schedule;
 use App\Models\SystemConfiguration;
 use App\Models\User;
+use App\Services\AcademicCalendarService;
 use App\Support\PermissionHelper;
 use Carbon\Carbon;
 use Filament\Facades\Filament;
@@ -56,10 +58,22 @@ class TeacherStatsWidget extends BaseWidget
         };
         $activeCycle = SystemConfiguration::current()->active_cycle;
 
-        $todayScheduleCount = $dayName ? Schedule::where('teacher_id', $user->id)
+        $todayStr = $today->toDateString();
+        $calendarService = app(AcademicCalendarService::class);
+        $exclusionsMap = $calendarService->buildExclusionsLookupMap($todayStr, $todayStr, AcademicYear::getActiveId());
+
+        $todaySchedules = $dayName ? Schedule::with(['classroom.classLevel'])
+            ->where('teacher_id', $user->id)
             ->where('day_of_week', $dayName)
             ->where('cycle_type', $activeCycle)
-            ->count() : 0;
+            ->get() : collect();
+
+        $activeTodaySchedules = $todaySchedules->reject(function (Schedule $schedule) use ($calendarService, $todayStr, $exclusionsMap) {
+            return $calendarService->isKbmDisabled($todayStr, $schedule->classroom?->classLevel?->name, $exclusionsMap);
+        });
+
+        $todayScheduleCount = $activeTodaySchedules->count();
+        $exemptedTodayCount = $todaySchedules->count() - $todayScheduleCount;
 
         $monthlyJournalCount = Journal::where('teacher_id', $user->id)
             ->whereMonth('date', $today->month)
@@ -70,17 +84,20 @@ class TeacherStatsWidget extends BaseWidget
             ->where('cycle_type', $activeCycle)
             ->count();
 
-        $unfilledToday = $dayName ? Schedule::where('teacher_id', $user->id)
-            ->where('day_of_week', $dayName)
-            ->where('cycle_type', $activeCycle)
-            ->where('end_time', '<', Carbon::now()->format('H:i:s'))
-            ->whereDoesntHave('journals', function ($query) use ($today) {
-                $query->whereDate('date', $today);
-            })
-            ->count() : 0;
+        $nowTimeStr = Carbon::now()->format('H:i:s');
+        $filledTodayIds = $activeTodaySchedules->isNotEmpty()
+            ? Journal::whereIn('schedule_id', $activeTodaySchedules->pluck('id'))
+                ->whereDate('date', $today)
+                ->pluck('schedule_id')
+                ->all()
+            : [];
+
+        $unfilledToday = $activeTodaySchedules
+            ->filter(fn (Schedule $schedule) => $schedule->end_time < $nowTimeStr && ! in_array($schedule->id, $filledTodayIds, true))
+            ->count();
 
         $dayDisplay = $dayName
-            ? $dayName.', '.$today->locale('id')->isoFormat('D MMMM Y')
+            ? $dayName.', '.$today->locale('id')->isoFormat('D MMMM Y').($exemptedTodayCount > 0 ? " ({$exemptedTodayCount} kelas PKL/Non-KBM)" : '')
             : 'Akhir Pekan (Tidak Ada KBM)';
 
         return [

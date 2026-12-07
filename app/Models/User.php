@@ -247,6 +247,11 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, HasName
         return $this->hasMany(Journal::class, 'teacher_id');
     }
 
+    public function pklJournals(): HasMany
+    {
+        return $this->hasMany(PklJournal::class, 'student_id');
+    }
+
     public function attendances(): HasMany
     {
         return $this->hasMany(Attendance::class, 'student_id');

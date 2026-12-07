@@ -10,6 +10,7 @@ use App\Models\Schedule;
 use App\Models\SchoolSession;
 use App\Models\SystemConfiguration;
 use App\Models\User;
+use App\Services\AcademicCalendarService;
 use App\Support\PermissionHelper;
 use Carbon\Carbon;
 use Filament\Facades\Filament;
@@ -204,8 +205,11 @@ class HomeroomScheduleWidget extends Widget
             : [];
 
         $daySessions = SchoolSession::getSessionsForDay($selectedDayName);
+        $calendarService = app(AcademicCalendarService::class);
+        $targetDateStr = $targetDate->toDateString();
+        $exclusionsMap = $calendarService->buildExclusionsLookupMap($targetDateStr, $targetDateStr, $activeAcademicYearId);
 
-        $schedules = $rawSchedules->map(function (Schedule $schedule) use ($now, $targetDate, $filledScheduleIds, $daySessions, $user) {
+        $schedules = $rawSchedules->map(function (Schedule $schedule) use ($now, $targetDate, $targetDateStr, $filledScheduleIds, $daySessions, $user, $calendarService, $exclusionsMap) {
             $journalId = $filledScheduleIds[$schedule->id] ?? null;
             $hasJournal = $journalId !== null;
 
@@ -215,27 +219,36 @@ class HomeroomScheduleWidget extends Widget
             $startTimeStr = $startSession ? $startSession['start'] : substr((string) $schedule->start_time, 0, 5);
             $endTimeStr = $endSession ? $endSession['end'] : substr((string) $schedule->end_time, 0, 5);
 
+            $gradeName = $schedule->classroom?->classLevel?->name;
+            $kbmDisabledReason = $calendarService->getKbmDisabledReason($targetDateStr, $gradeName, $exclusionsMap);
+            $isKbmDisabled = $kbmDisabledReason !== null;
+
             $scheduleStartDateTime = Carbon::parse($targetDate->toDateString().' '.$startTimeStr);
             $scheduleEndDateTime = Carbon::parse($targetDate->toDateString().' '.$endTimeStr);
             $isFuture = $targetDate->isFuture();
             $isToday = $targetDate->isToday();
 
-            $isCurrent = $isToday && $now->between($scheduleStartDateTime, $scheduleEndDateTime);
+            $isCurrent = ! $isKbmDisabled && $isToday && $now->between($scheduleStartDateTime, $scheduleEndDateTime);
             $isUserTeacher = $user && ($schedule->teacher_id === $user->id);
 
             // Jika hari sekarang < hari jadwal atau masih dalam batas tenggat 1 hari -> Belum diisi
+            // Jika kelas sedang PKL / Non-KBM -> Bebas Jurnal
             // Jika jadwal sudah terlewat > 1 hari dan tidak mengisi -> Tidak Mengisi Jurnal
             if ($hasJournal) {
                 $status = 'filled';
-                $statusLabel = 'Sudah Diisi';
+                $statusLabel = 'Sudah diisi';
+                $isExpired = false;
+            } elseif ($isKbmDisabled) {
+                $status = $kbmDisabledReason['category'] === 'pkl' ? 'pkl' : 'kbm_disabled';
+                $statusLabel = $kbmDisabledReason['badge_label'];
                 $isExpired = false;
             } elseif ($isFuture || ($isToday && $now->lessThanOrEqualTo($scheduleEndDateTime->copy()->addDay()))) {
                 $status = 'unfilled';
-                $statusLabel = 'Belum Diisi';
+                $statusLabel = 'Belum diisi';
                 $isExpired = false;
             } else {
                 $status = 'not_filled';
-                $statusLabel = 'Tidak Mengisi Jurnal';
+                $statusLabel = 'Tidak mengisi jurnal';
                 $isExpired = true;
             }
 
@@ -255,10 +268,12 @@ class HomeroomScheduleWidget extends Widget
                 'has_journal' => $hasJournal,
                 'is_expired' => $isExpired,
                 'is_overdue' => $isExpired,
+                'is_kbm_disabled' => $isKbmDisabled,
+                'kbm_disabled_reason' => $kbmDisabledReason,
                 'is_current' => $isCurrent,
                 'is_user_teacher' => $isUserTeacher,
-                'status' => $hasJournal ? 'filled' : ($isExpired ? 'not_filled' : 'unfilled'),
-                'status_label' => $hasJournal ? 'Sudah diisi' : ($isExpired ? 'Tidak mengisi jurnal' : 'Belum diisi'),
+                'status' => $status,
+                'status_label' => $statusLabel,
             ];
         });
 
@@ -269,7 +284,7 @@ class HomeroomScheduleWidget extends Widget
             'activeCycle' => $config->active_cycle,
             'totalCount' => $schedules->count(),
             'filledCount' => $schedules->where('has_journal', true)->count(),
-            'unfilledCount' => $schedules->where('has_journal', false)->where('is_expired', false)->count(),
+            'unfilledCount' => $schedules->where('has_journal', false)->where('is_expired', false)->where('is_kbm_disabled', false)->count(),
             'notFilledCount' => $schedules->where('is_expired', true)->count(),
         ];
     }

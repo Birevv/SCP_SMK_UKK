@@ -1,0 +1,146 @@
+<?php
+
+namespace App\Filament\Resources\PklJournals\Schemas;
+
+use App\Filament\Forms\Components\RealtimePhotoCapture;
+use App\Models\PklJournal;
+use App\Models\User;
+use App\Services\PklService;
+use Carbon\Carbon;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Hidden;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Schema;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Auth;
+
+class PklJournalForm
+{
+    public static function configure(Schema $schema): Schema
+    {
+        return $schema
+            ->components([
+                DatePicker::make('date')
+                    ->default(fn () => request()->query('date') ?: Carbon::today('Asia/Jakarta')->toDateString())
+                    ->required()
+                    ->label('Tanggal Kegiatan PKL')
+                    ->minDate(function () {
+                        $user = Auth::user();
+                        if ($user && ($user->hasRole('Super Admin') || $user->role?->name === 'Super Admin')) {
+                            return null;
+                        }
+
+                        return Carbon::yesterday('Asia/Jakarta');
+                    })
+                    ->maxDate(function () {
+                        $user = Auth::user();
+                        if ($user && ($user->hasRole('Super Admin') || $user->role?->name === 'Super Admin')) {
+                            return null;
+                        }
+
+                        return Carbon::today('Asia/Jakarta');
+                    })
+                    ->helperText(function () {
+                        $user = Auth::user();
+                        if ($user && ($user->hasRole('Super Admin') || $user->role?->name === 'Super Admin')) {
+                            return null;
+                        }
+
+                        return 'Dapat diisi pada hari kegiatan atau maksimal 1 hari setelahnya (H+1 pukul 23:59 WIB).';
+                    })
+                    ->rules([
+                        fn (?Model $record) => function (string $attribute, $value, \Closure $fail) use ($record) {
+                            if (! $value) {
+                                return;
+                            }
+
+                            /** @var User|null $user */
+                            $user = Auth::user();
+                            if (! $user) {
+                                return;
+                            }
+
+                            if ($user->hasRole('Super Admin') || $user->role?->name === 'Super Admin') {
+                                return;
+                            }
+
+                            $pklService = app(PklService::class);
+                            $result = $pklService->canFillForDate(
+                                $user,
+                                Carbon::parse($value),
+                                Carbon::now('Asia/Jakarta'),
+                                $record?->id
+                            );
+
+                            if (! $result['allowed']) {
+                                $fail($result['reason'] ?? 'Tanggal tidak valid untuk pengisian Jurnal PKL.');
+                            }
+                        },
+                    ]),
+
+                Select::make('status')
+                    ->label('Status Kehadiran PKL')
+                    ->options([
+                        'Hadir' => 'Hadir PKL',
+                        'Sakit' => 'Sakit',
+                        'Izin' => 'Izin',
+                    ])
+                    ->default('Hadir')
+                    ->required()
+                    ->live(),
+
+                TextInput::make('workplace_name')
+                    ->label('Nama Instansi / Tempat PKL (DUDI)')
+                    ->placeholder('Contoh: PT Teknologi Nusantara / Bengkel Maju Jaya')
+                    ->maxLength(150)
+                    ->default(function () {
+                        $user = Auth::user();
+                        if (! $user) {
+                            return null;
+                        }
+
+                        return PklJournal::where('student_id', $user->id)
+                            ->whereNotNull('workplace_name')
+                            ->latest('date')
+                            ->value('workplace_name');
+                    })
+                    ->required(fn (Get $get) => ($get('status') ?? 'Hadir') === 'Hadir'),
+
+                Textarea::make('activity_description')
+                    ->required()
+                    ->columnSpanFull()
+                    ->rows(4)
+                    ->label('Uraian Kegiatan / Pekerjaan PKL')
+                    ->placeholder('Tuliskan ringkasan kegiatan atau pekerjaan yang dilakukan selama PKL hari ini...'),
+
+                Textarea::make('notes')
+                    ->columnSpanFull()
+                    ->rows(2)
+                    ->label('Catatan Tambahan / Kendala')
+                    ->placeholder('Opsional: catat kendala, instruksi pembimbing lapangan, atau keterangan izin/sakit.'),
+
+                RealtimePhotoCapture::make('activity_photo')
+                    ->image()
+                    ->disk('public')
+                    ->directory('pkl_journal_photos')
+                    ->visibility('public')
+                    ->maxSize(5120)
+                    ->enableWatermark(true)
+                    ->defaultFacingMode('environment')
+                    ->captureType('pkl_journal')
+                    ->columnSpanFull()
+                    ->label('Bukti Foto Kegiatan PKL (Realtime)')
+                    ->helperText('Ambil foto kegiatan PKL secara langsung menggunakan kamera perangkat. Wajib diambil saat status Hadir.')
+                    ->required(fn (Get $get) => ! app()->runningUnitTests() && ($get('status') ?? 'Hadir') === 'Hadir')
+                    ->validationMessages([
+                        'required' => 'Bukti foto kegiatan PKL wajib diambil secara realtime.',
+                    ]),
+
+                Hidden::make('student_id')
+                    ->default(fn () => Auth::id()),
+            ]);
+    }
+}

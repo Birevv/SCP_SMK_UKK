@@ -4,10 +4,12 @@ namespace App\Filament\Resources\Journals\Schemas;
 
 use App\Filament\Forms\Components\RealtimePhotoCapture;
 use App\Filament\Resources\Journals\Pages\CreateJournal;
+use App\Models\AcademicYear;
 use App\Models\LeaveRequest;
 use App\Models\Journal;
 use App\Models\Schedule;
 use App\Models\User;
+use App\Services\AcademicCalendarService;
 use Carbon\Carbon;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
@@ -144,6 +146,24 @@ class JournalForm
                                 }
                             });
 
+                            // Saring jadwal kelas yang sedang PKL / Non-KBM pada tanggal ini
+                            $calendarService = app(AcademicCalendarService::class);
+                            $dateStrKey = $targetDate->toDateString();
+                            $exclusionsMap = $calendarService->buildExclusionsLookupMap($dateStrKey, $dateStrKey, AcademicYear::getActiveId());
+                            $disabledGrades = collect(['X', 'XI', 'XII'])
+                                ->filter(fn (string $g) => $calendarService->isKbmDisabled($dateStrKey, $g, $exclusionsMap))
+                                ->values()
+                                ->all();
+
+                            if (! empty($disabledGrades) && ! $targetDate->isWeekend()) {
+                                $query->where(function (Builder $q) use ($disabledGrades, $record) {
+                                    $q->whereHas('classroom.classLevel', fn (Builder $lq) => $lq->whereNotIn('name', $disabledGrades));
+                                    if ($record?->schedule_id) {
+                                        $q->orWhere('id', $record->schedule_id);
+                                    }
+                                });
+                            }
+
                             return $query->forActiveCycle()->with(['subject', 'classroom', 'room']);
                         }
                     )
@@ -173,10 +193,21 @@ class JournalForm
                                 7 => 'Minggu',
                                 default => null,
                             };
-                            $schedule = Schedule::find($value);
+                            $schedule = Schedule::with('classroom.classLevel')->find($value);
                             if ($schedule && $expectedDay && $schedule->day_of_week !== $expectedDay) {
                                 $fail("Jadwal yang dipilih ({$schedule->day_of_week}) tidak sesuai dengan hari pembelajaran ({$expectedDay}).");
                                 return;
+                            }
+
+                            if ($schedule) {
+                                $calendarService = app(AcademicCalendarService::class);
+                                $dateStrKey = $targetDate->toDateString();
+                                $exclusionsMap = $calendarService->buildExclusionsLookupMap($dateStrKey, $dateStrKey, AcademicYear::getActiveId());
+                                $reason = $calendarService->getKbmDisabledReason($dateStrKey, $schedule->classroom?->classLevel?->name, $exclusionsMap);
+                                if ($reason && ! $targetDate->isWeekend()) {
+                                    $fail("Kelas {$schedule->classroom?->name} sedang {$reason['badge_label']} ({$reason['title']}) pada tanggal ini, sehingga guru tidak perlu mengisi jurnal KBM.");
+                                    return;
+                                }
                             }
 
                             // Validasi: 1 jadwal hanya bisa diisi 1 kali per tanggal

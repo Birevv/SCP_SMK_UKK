@@ -17,14 +17,18 @@ class JournalPhotoUploadController extends Controller
     {
         try {
             $folder = $request->input('folder', 'journal_photos');
-            if (! in_array($folder, ['journal_photos', 'leave_attachments'], true)) {
+            if (! in_array($folder, ['journal_photos', 'pkl_journal_photos', 'leave_attachments'], true)) {
                 $folder = 'journal_photos';
             }
 
             $isLeaveAttachment = $folder === 'leave_attachments';
             $maxBytes = $isLeaveAttachment ? (2048 * 1024) : (5120 * 1024);
             $maxKb = $isLeaveAttachment ? 2048 : 5120;
-            $prefix = $isLeaveAttachment ? 'leave_doc_' : 'realtime_';
+            $prefix = match ($folder) {
+                'leave_attachments' => 'leave_doc_',
+                'pkl_journal_photos' => 'pkl_realtime_',
+                default => 'realtime_',
+            };
 
             $filePayload = $request->file('photo')
                 ?? $request->file('attachment_photo')

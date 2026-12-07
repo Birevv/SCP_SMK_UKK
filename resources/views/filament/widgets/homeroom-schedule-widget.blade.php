@@ -132,6 +132,10 @@
                                         <x-filament::badge color="success" size="sm" icon="heroicon-o-check-circle">
                                             Sudah Diisi
                                         </x-filament::badge>
+                                    @elseif (! empty($s['is_kbm_disabled']))
+                                        <x-filament::badge color="{{ $s['kbm_disabled_reason']['color'] ?? 'teal' }}" size="sm" icon="heroicon-o-briefcase">
+                                            {{ $s['status_label'] }}
+                                        </x-filament::badge>
                                     @elseif ($s['is_expired'] ?? $s['is_overdue'])
                                         <x-filament::badge color="danger" size="sm" icon="heroicon-o-x-circle">
                                             Tidak Mengisi Jurnal
@@ -192,6 +196,10 @@
                             @if ($s['has_journal'])
                                 <x-filament::badge color="success" size="sm" icon="heroicon-o-check-circle">
                                     Sudah Diisi
+                                </x-filament::badge>
+                            @elseif (! empty($s['is_kbm_disabled']))
+                                <x-filament::badge color="{{ $s['kbm_disabled_reason']['color'] ?? 'teal' }}" size="sm" icon="heroicon-o-briefcase">
+                                    {{ $s['status_label'] }}
                                 </x-filament::badge>
                             @elseif ($s['is_expired'] ?? $s['is_overdue'])
                                 <x-filament::badge color="danger" size="sm" icon="heroicon-o-x-circle">

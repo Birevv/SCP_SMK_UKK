@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\Homeroom\LeaveRequestController as HomeroomLeaveReq
 use App\Http\Controllers\Api\Homeroom\StudentController as HomeroomStudentController;
 use App\Http\Controllers\Api\ReferenceController;
 use App\Http\Controllers\Api\StudentApiController;
+use App\Http\Controllers\Api\StudentPklJournalController;
 use App\Http\Controllers\Api\Teacher\DashboardController as TeacherDashboardController;
 use App\Http\Controllers\Api\Teacher\JournalController as TeacherJournalController;
 use App\Http\Controllers\Api\Teacher\ScheduleController as TeacherScheduleController;
@@ -45,6 +46,11 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/leave-requests', [StudentApiController::class, 'leaveRequests']);
         Route::post('/leave-requests', [StudentApiController::class, 'storeLeaveRequest']);
         Route::delete('/leave-requests/{leaveRequest}', [StudentApiController::class, 'destroyLeaveRequest']);
+        Route::get('/pkl-journals', [StudentPklJournalController::class, 'index']);
+        Route::post('/pkl-journals', [StudentPklJournalController::class, 'store']);
+        Route::get('/pkl-journals/{pklJournal}', [StudentPklJournalController::class, 'show']);
+        Route::put('/pkl-journals/{pklJournal}', [StudentPklJournalController::class, 'update']);
+        Route::post('/pkl-journals/{pklJournal}', [StudentPklJournalController::class, 'update']);
     });
 
     // Teacher API (Guru, Wali Kelas & Guru BK yang Mengajar)

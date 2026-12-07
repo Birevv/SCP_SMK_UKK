@@ -259,7 +259,8 @@ class Schedule extends Model
     public function resolveJournalWindowStatus(
         ?bool $hasJournal = null,
         ?string $activeCycle = null,
-        ?Carbon $now = null
+        ?Carbon $now = null,
+        ?array $exclusionsMap = null
     ): array {
         $now = $now ? $now->copy() : Carbon::now('Asia/Jakarta');
         $today = $now->copy()->startOfDay();
@@ -275,12 +276,27 @@ class Schedule extends Model
         $isToday = $targetDate->equalTo($today);
         $isFuture = $targetDate->greaterThan($today);
 
+        $calendarService = app(\App\Services\AcademicCalendarService::class);
+        $map = $exclusionsMap ?? $calendarService->buildExclusionsLookupMap(
+            $targetDate->toDateString(),
+            $targetDate->toDateString(),
+            $this->academic_year_id
+        );
+        $grade = $this->classroom?->classLevel?->name;
+        $kbmDisabledReason = $calendarService->getKbmDisabledReason($targetDate->toDateString(), $grade, $map);
+        $isKbmDisabled = $kbmDisabledReason !== null;
+
         $endTimeStr = substr((string) $this->end_time, 0, 5) ?: '23:59';
         $scheduleEndDateTime = Carbon::parse($targetDate->toDateString().' '.$endTimeStr, 'Asia/Jakarta');
 
         if ($resolvedHasJournal) {
             $status = 'filled';
             $statusLabel = 'Sudah Diisi';
+            $isExpired = false;
+            $canFill = false;
+        } elseif ($isKbmDisabled) {
+            $status = $kbmDisabledReason['category'] === 'pkl' ? 'pkl' : 'kbm_disabled';
+            $statusLabel = $kbmDisabledReason['badge_label'];
             $isExpired = false;
             $canFill = false;
         } elseif ($isInactiveCycle) {
@@ -312,6 +328,8 @@ class Schedule extends Model
             'is_future' => $isFuture,
             'is_expired' => $isExpired,
             'is_inactive_cycle' => $isInactiveCycle,
+            'is_kbm_disabled' => $isKbmDisabled,
+            'kbm_disabled_reason' => $kbmDisabledReason,
             'target_date' => $targetDate->toDateString(),
             'target_date_formatted' => $targetDate->copy()->locale('id')->translatedFormat('d M Y'),
             'status' => $status,

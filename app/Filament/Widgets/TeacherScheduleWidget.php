@@ -10,6 +10,7 @@ use App\Models\Schedule;
 use App\Models\SchoolSession;
 use App\Models\SystemConfiguration;
 use App\Models\User;
+use App\Services\AcademicCalendarService;
 use App\Support\PermissionHelper;
 use Carbon\Carbon;
 use Filament\Facades\Filament;
@@ -162,8 +163,11 @@ class TeacherScheduleWidget extends Widget
             : [];
 
         $daySessions = SchoolSession::getSessionsForDay($selectedDayName);
+        $calendarService = app(AcademicCalendarService::class);
+        $targetDateStr = $targetDate->toDateString();
+        $exclusionsMap = $calendarService->buildExclusionsLookupMap($targetDateStr, $targetDateStr, $activeAcademicYearId);
 
-        $schedules = $rawSchedules->map(function (Schedule $schedule) use ($now, $targetDate, $filledScheduleIds, $daySessions) {
+        $schedules = $rawSchedules->map(function (Schedule $schedule) use ($now, $targetDate, $targetDateStr, $filledScheduleIds, $daySessions, $calendarService, $exclusionsMap) {
             $journalId = $filledScheduleIds[$schedule->id] ?? null;
             $hasJournal = $journalId !== null;
 
@@ -178,14 +182,24 @@ class TeacherScheduleWidget extends Widget
             $isFuture = $targetDate->isFuture();
             $isToday = $targetDate->isToday();
 
-            $isCurrent = $isToday && $now->between($scheduleStartDateTime, $scheduleEndDateTime);
+            $gradeName = $schedule->classroom?->classLevel?->name;
+            $kbmDisabledReason = $calendarService->getKbmDisabledReason($targetDateStr, $gradeName, $exclusionsMap);
+            $isKbmDisabled = $kbmDisabledReason !== null;
+
+            $isCurrent = ! $isKbmDisabled && $isToday && $now->between($scheduleStartDateTime, $scheduleEndDateTime);
 
             // Jika hari sekarang < hari jadwal -> Belum diisi, nonaktif (diisi pada hari H)
+            // Jika kelas sedang PKL / Non-KBM -> Bebas Jurnal (tidak dianggap belum/tidak mengisi)
             // Jika hari ini dan belum lewat batas -> Belum diisi, aktif (bisa diisi hari ini)
             // Jika jadwal sudah terlewat > 1 hari dan tidak mengisi -> Tidak Mengisi Jurnal
             if ($hasJournal) {
                 $status = 'filled';
                 $statusLabel = 'Sudah Diisi';
+                $isExpired = false;
+                $canFill = false;
+            } elseif ($isKbmDisabled) {
+                $status = $kbmDisabledReason['category'] === 'pkl' ? 'pkl' : 'kbm_disabled';
+                $statusLabel = $kbmDisabledReason['badge_label'];
                 $isExpired = false;
                 $canFill = false;
             } elseif ($isFuture) {
@@ -217,13 +231,15 @@ class TeacherScheduleWidget extends Widget
                     : null,
                 'subject_name' => $schedule->subject?->name ?? '-',
                 'classroom_name' => $schedule->classroom?->name ?? '-',
-                'grade_name' => $schedule->classroom?->classLevel?->name ?? '-',
+                'grade_name' => $gradeName ?? '-',
                 'major_code' => $schedule->classroom?->major?->code ?? '-',
                 'room_name' => $schedule->room?->name ?? '-',
                 'has_journal' => $hasJournal,
                 'is_expired' => $isExpired,
                 'is_overdue' => $isExpired,
                 'is_future' => $isFuture,
+                'is_kbm_disabled' => $isKbmDisabled,
+                'kbm_disabled_reason' => $kbmDisabledReason,
                 'can_fill' => $canFill,
                 'target_date' => $targetDate->toDateString(),
                 'target_date_formatted' => $targetDate->translatedFormat('d M Y'),
@@ -240,8 +256,9 @@ class TeacherScheduleWidget extends Widget
             'activeCycle' => $config->active_cycle,
             'totalCount' => $schedules->count(),
             'filledCount' => $schedules->where('has_journal', true)->count(),
-            'unfilledCount' => $schedules->where('has_journal', false)->where('is_expired', false)->count(),
+            'unfilledCount' => $schedules->where('has_journal', false)->where('is_expired', false)->where('is_kbm_disabled', false)->count(),
             'notFilledCount' => $schedules->where('is_expired', true)->count(),
+            'exemptedCount' => $schedules->where('has_journal', false)->where('is_kbm_disabled', true)->count(),
         ];
     }
 }

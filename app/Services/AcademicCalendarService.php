@@ -240,6 +240,65 @@ class AcademicCalendarService
     }
 
     /**
+     * Mengembalikan alasan penonaktifan KBM (misal PKL, Libur Nasional, Ujian) untuk tanggal & tingkat kelas tertentu.
+     *
+     * @return array{category: string, title: string, badge_label: string, color: string}|null
+     */
+    public function getKbmDisabledReason(string $dateString, ?string $grade, array $exclusionsMap): ?array
+    {
+        $date = Carbon::parse($dateString);
+        if ($date->isWeekend()) {
+            return [
+                'category' => 'weekend',
+                'title' => 'Akhir Pekan',
+                'badge_label' => 'Akhir Pekan',
+                'color' => 'gray',
+            ];
+        }
+
+        if (! isset($exclusionsMap[$dateString])) {
+            return null;
+        }
+
+        foreach ($exclusionsMap[$dateString] as $rule) {
+            if (! $rule['disable_kbm']) {
+                continue;
+            }
+
+            if (empty($rule['target_grades']) || in_array($grade, $rule['target_grades'], true)) {
+                $category = (string) ($rule['category'] ?? '');
+
+                if ($category === AcademicEventCategory::PKL->value) {
+                    return [
+                        'category' => $category,
+                        'title' => $rule['title'],
+                        'badge_label' => 'Sedang PKL',
+                        'color' => 'teal',
+                    ];
+                }
+
+                if ($rule['is_holiday']) {
+                    return [
+                        'category' => $category,
+                        'title' => $rule['title'],
+                        'badge_label' => 'Hari Libur',
+                        'color' => 'danger',
+                    ];
+                }
+
+                return [
+                    'category' => $category,
+                    'title' => $rule['title'],
+                    'badge_label' => 'Non-KBM',
+                    'color' => 'warning',
+                ];
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Helper Memory O(1): Apakah siswa bebas dari kewajiban presensi pada tanggal tersebut?
      * Hari Sabtu & Minggu otomatis bebas presensi kecuali ada agenda khusus yang mewajibkan hadir.
      */

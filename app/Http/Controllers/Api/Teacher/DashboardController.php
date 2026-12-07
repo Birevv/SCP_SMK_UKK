@@ -3,9 +3,11 @@
 namespace App\Http\Controllers\Api\Teacher;
 
 use App\Http\Controllers\Controller;
+use App\Models\AcademicYear;
 use App\Models\Journal;
 use App\Models\Schedule;
 use App\Models\SystemConfiguration;
+use App\Services\AcademicCalendarService;
 use App\Traits\ApiResponser;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -23,7 +25,7 @@ class DashboardController extends Controller
         $dayName = Schedule::indonesianDayName($today) ?? $today->locale('id')->isoFormat('dddd');
         $config = SystemConfiguration::current();
 
-        $schedulesQuery = Schedule::with(['subject', 'classroom', 'room'])
+        $schedulesQuery = Schedule::with(['subject', 'classroom.classLevel', 'room'])
             ->where('teacher_id', $teacher->id)
             ->where('day_of_week', $dayName)
             ->forActiveCycle();
@@ -36,10 +38,14 @@ class DashboardController extends Controller
             $schedulesQuery->forMajor($request->input('major'));
         }
 
+        $calendarService = app(AcademicCalendarService::class);
+        $todayStr = $today->toDateString();
+        $exclusionsMap = $calendarService->buildExclusionsLookupMap($todayStr, $todayStr, AcademicYear::getActiveId());
+
         $todaySchedules = $schedulesQuery
             ->orderBy('start_time')
             ->get()
-            ->map(function (Schedule $schedule) use ($today, $config, $now) {
+            ->map(function (Schedule $schedule) use ($today, $config, $now, $exclusionsMap) {
                 $hasJournal = Journal::where('schedule_id', $schedule->id)
                     ->whereDate('date', $today)
                     ->exists();
@@ -53,10 +59,13 @@ class DashboardController extends Controller
                     'cycle_type' => $schedule->cycle_type,
                     'start_time' => $schedule->start_time,
                     'end_time' => $schedule->end_time,
-                ], $schedule->resolveJournalWindowStatus($hasJournal, $config->active_cycle, $now));
+                ], $schedule->resolveJournalWindowStatus($hasJournal, $config->active_cycle, $now, $exclusionsMap));
             });
 
         $pendingJournals = $todaySchedules->filter(function ($s) use ($now) {
+            if (! empty($s['is_kbm_disabled'])) {
+                return false;
+            }
             $endTime = Carbon::parse($s['end_time'], 'Asia/Jakarta');
 
             return ! $s['has_journal'] && $now->greaterThan($endTime->addMinutes(30));

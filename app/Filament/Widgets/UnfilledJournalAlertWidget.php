@@ -2,9 +2,11 @@
 
 namespace App\Filament\Widgets;
 
+use App\Models\AcademicYear;
 use App\Models\Schedule;
 use App\Models\SystemConfiguration;
 use App\Models\User;
+use App\Services\AcademicCalendarService;
 use App\Support\PermissionHelper;
 use Carbon\Carbon;
 use Filament\Facades\Filament;
@@ -61,7 +63,7 @@ class UnfilledJournalAlertWidget extends Widget
         $thresholdTime = $now->copy()->subMinutes(30)->format('H:i:s');
         $activeCycle = SystemConfiguration::current()->active_cycle;
 
-        $query = Schedule::with(['classroom', 'room', 'subject', 'teacher'])
+        $query = Schedule::with(['classroom.classLevel', 'room', 'subject', 'teacher'])
             ->where('day_of_week', $todayInIndonesian)
             ->where('cycle_type', $activeCycle)
             ->where('end_time', '<', $thresholdTime)
@@ -79,8 +81,18 @@ class UnfilledJournalAlertWidget extends Widget
             $query->where('teacher_id', $user->id);
         }
 
+        $calendarService = app(AcademicCalendarService::class);
+        $todayStr = $now->toDateString();
+        $exclusionsMap = $calendarService->buildExclusionsLookupMap($todayStr, $todayStr, AcademicYear::getActiveId());
+
+        $unfilledSchedules = $query->get()->reject(function (Schedule $schedule) use ($calendarService, $todayStr, $exclusionsMap) {
+            $grade = $schedule->classroom?->classLevel?->name;
+
+            return $calendarService->isKbmDisabled($todayStr, $grade, $exclusionsMap);
+        })->values();
+
         return [
-            'unfilledSchedules' => $query->get(),
+            'unfilledSchedules' => $unfilledSchedules,
         ];
     }
 }

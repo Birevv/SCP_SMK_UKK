@@ -13,6 +13,8 @@ use App\Models\AcademicYear;
 use App\Models\Attendance;
 use App\Models\LeaveRequest;
 use App\Models\Schedule;
+use App\Services\AcademicCalendarService;
+use App\Services\PklService;
 use App\Traits\ApiResponser;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -72,7 +74,7 @@ class StudentApiController extends Controller
 
     protected function getTodayAcademicEventData($student, Carbon $today, ?AcademicYear $activeYear): ?array
     {
-        $gradeName = $student->classroom?->classLevel?->name;
+        $gradeName = app(PklService::class)->getStudentGrade($student);
         $todayEvent = AcademicEvent::query()
             ->forDateRange($today, $today)
             ->where(function ($q) use ($gradeName) {
@@ -205,23 +207,36 @@ class StudentApiController extends Controller
         $activeYear = $this->getActiveAcademicYear();
 
         $classroomIds = $student->classrooms()->pluck('classrooms.id');
-        $classroomName = $student->classrooms->pluck('name')->join(', ');
+        if ($classroomIds->isEmpty() && $student->classroom_id) {
+            $classroomIds = collect([$student->classroom_id]);
+        }
+        $classroomName = $student->classrooms->pluck('name')->join(', ') ?: ($student->classroom?->name ?? '');
 
         $attendances = $this->getStudentAttendances($request);
         $stats = $this->formatAttendanceStatistics($attendances);
         $todayEventData = $this->getTodayAcademicEventData($student, $today, $activeYear);
         $hasCalendarConfigured = $this->isCalendarConfigured($activeYear);
 
-        $todaySchedules = Schedule::with(['subject', 'classroom', 'room', 'teacher'])
+        $pklService = app(PklService::class);
+        $studentGrade = $pklService->getStudentGrade($student);
+        $calendarService = app(AcademicCalendarService::class);
+        $todayStr = $today->toDateString();
+        $exclusionsMap = $calendarService->buildExclusionsLookupMap($todayStr, $todayStr, $activeYear?->id);
+        $kbmDisabledReason = $calendarService->getKbmDisabledReason($todayStr, $studentGrade, $exclusionsMap);
+        $isKbmDisabled = $kbmDisabledReason !== null;
+
+        $todaySchedules = ! $isKbmDisabled ? Schedule::with(['subject', 'classroom', 'room', 'teacher'])
             ->whereIn('classroom_id', $classroomIds)
             ->where('day_of_week', $dayName)
             ->forActiveCycle()
             ->orderBy('start_time')
-            ->get();
+            ->get() : collect();
 
         $pendingLeaveCount = LeaveRequest::whereBelongsTo($student, 'student')
             ->where('status', 'Pending')
             ->count();
+
+        $pklStatus = $pklService->resolvePklJournalWindow($student);
 
         return $this->successResponse([
             'student_name' => $student->full_name,
@@ -230,6 +245,9 @@ class StudentApiController extends Controller
             'active_academic_year' => $activeYear?->name,
             'today_event' => $todayEventData,
             'has_calendar_configured' => $hasCalendarConfigured,
+            'is_kbm_disabled' => $isKbmDisabled,
+            'kbm_disabled_reason' => $kbmDisabledReason,
+            'pkl_status' => $pklStatus,
             'attendance_summary' => array_merge([
                 'month' => $today->locale('id')->isoFormat('MMMM'),
             ], $stats),
@@ -284,7 +302,21 @@ class StudentApiController extends Controller
     public function todaySchedule(Request $request): JsonResponse
     {
         $student = $request->user();
-        $dayName = Carbon::today()->locale('id')->isoFormat('dddd');
+        $today = Carbon::today('Asia/Jakarta');
+        $dayName = Schedule::indonesianDayName($today) ?? $today->locale('id')->isoFormat('dddd');
+
+        $studentGrade = app(PklService::class)->getStudentGrade($student);
+        $calendarService = app(AcademicCalendarService::class);
+        $todayStr = $today->toDateString();
+        $exclusionsMap = $calendarService->buildExclusionsLookupMap($todayStr, $todayStr, AcademicYear::getActiveId());
+        $kbmDisabledReason = $calendarService->getKbmDisabledReason($todayStr, $studentGrade, $exclusionsMap);
+
+        if ($kbmDisabledReason !== null) {
+            return $this->successResponse(
+                [],
+                "Jadwal pelajaran hari ini dinonaktifkan ({$kbmDisabledReason['badge_label']}: {$kbmDisabledReason['title']})"
+            );
+        }
 
         $classroomIds = $student->classrooms()->pluck('classrooms.id')->toArray();
         if (empty($classroomIds) && $student->classroom_id) {

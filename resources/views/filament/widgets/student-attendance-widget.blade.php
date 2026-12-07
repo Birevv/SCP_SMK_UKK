@@ -35,6 +35,74 @@
                 @endif
             </div>
 
+            {{-- 1B. KARTU STATUS PKL AKTIF (HANYA TAMPIL SAAT PERIODE PKL) --}}
+            @if (!empty($stats['pkl_window']['is_active']))
+                @php
+                    $pkl = $stats['pkl_window'];
+                @endphp
+                <x-filament::section>
+                    <x-slot name="heading">
+                        <div class="flex flex-wrap items-center justify-between gap-2 w-full">
+                            <div class="flex items-center gap-2">
+                                <x-filament::icon icon="heroicon-o-briefcase" class="h-5 w-5 text-teal-600 dark:text-teal-400" />
+                                <span class="text-base font-bold text-gray-900 dark:text-white">{{ $pkl['event_title'] ?? 'Periode PKL Aktif' }}</span>
+                            </div>
+                            <x-filament::badge color="{{ $pkl['has_filled_today'] ? 'success' : 'warning' }}" size="sm">
+                                {{ $pkl['has_filled_today'] ? 'Jurnal Hari Ini Sudah Diisi' : 'Jurnal Hari Ini Belum Diisi' }}
+                            </x-filament::badge>
+                        </div>
+                    </x-slot>
+
+                    <div class="flex flex-wrap items-center justify-between gap-4">
+                        <div class="space-y-1 text-sm text-gray-600 dark:text-gray-300">
+                            <p>
+                                Periode PKL:
+                                <strong>{{ \Carbon\Carbon::parse($pkl['start_date'])->translatedFormat('d M Y') }} - {{ \Carbon\Carbon::parse($pkl['end_date'])->translatedFormat('d M Y') }}</strong>
+                            </p>
+                            <p>
+                                Total Jurnal PKL Terisi: <strong>{{ $pkl['filled_count'] }}</strong> hari
+                                @if (!empty($pkl['last_workplace_name']))
+                                    | Tempat PKL: <strong>{{ $pkl['last_workplace_name'] }}</strong>
+                                @endif
+                            </p>
+                            @if (!empty($pkl['deadline_label']) && !$pkl['has_filled_today'])
+                                <p class="text-xs text-amber-700 dark:text-amber-400 font-medium">
+                                    {{ $pkl['deadline_label'] }}
+                                    @if (!empty($pkl['is_weekend_optional']))
+                                        (Hari akhir pekan bersifat opsional sesuai jadwal DUDI)
+                                    @endif
+                                </p>
+                            @endif
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2">
+                            @if (!empty($stats['list_pkl_journal_url']))
+                                <x-filament::button
+                                    tag="a"
+                                    href="{{ $stats['list_pkl_journal_url'] }}"
+                                    color="gray"
+                                    size="sm"
+                                    icon="heroicon-o-clipboard-document-list"
+                                >
+                                    Riwayat Jurnal PKL
+                                </x-filament::button>
+                            @endif
+                            @if (!empty($stats['create_pkl_journal_url']) && !empty($pkl['can_fill_today']))
+                                <x-filament::button
+                                    tag="a"
+                                    href="{{ $stats['create_pkl_journal_url'] }}"
+                                    color="primary"
+                                    size="sm"
+                                    icon="heroicon-o-pencil-square"
+                                >
+                                    Isi Jurnal PKL
+                                </x-filament::button>
+                            @endif
+                        </div>
+                    </div>
+                </x-filament::section>
+            @endif
+
             {{-- 2. RINGKASAN KEHADIRAN SEMESTER INI --}}
             <x-filament::section>
                 <x-slot name="heading">
@@ -149,7 +217,17 @@
                     </div>
                 </x-slot>
 
-                @if ($stats['today_schedules']->isEmpty())
+                @if (! empty($stats['kbm_disabled_reason']))
+                    <div class="text-center py-8 px-4 rounded-lg border border-dashed border-teal-300 dark:border-teal-800 bg-teal-50/50 dark:bg-teal-950/30">
+                        <x-filament::icon icon="heroicon-o-briefcase" class="mx-auto h-8 w-8 text-teal-600 dark:text-teal-400 mb-2" />
+                        <p class="text-sm font-semibold text-teal-900 dark:text-teal-200">
+                            Jadwal Pelajaran Hari Ini Dinonaktifkan ({{ $stats['kbm_disabled_reason']['badge_label'] }})
+                        </p>
+                        <p class="text-xs text-teal-700 dark:text-teal-400 mt-1">
+                            {{ $stats['kbm_disabled_reason']['title'] }} sedang berlangsung, sehingga kegiatan KBM reguler di kelas dinonaktifkan.
+                        </p>
+                    </div>
+                @elseif ($stats['today_schedules']->isEmpty())
                     <div class="text-center py-8 px-4 rounded-lg border border-dashed border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-900/40">
                         <x-filament::icon icon="heroicon-o-calendar" class="mx-auto h-8 w-8 text-gray-400 dark:text-gray-500 mb-2" />
                         <p class="text-sm font-medium text-gray-600 dark:text-gray-400">Tidak ada kegiatan belajar mengajar terjadwal pada hari ini.</p>

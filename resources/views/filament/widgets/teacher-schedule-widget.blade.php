@@ -8,13 +8,16 @@
                 </div>
                 <div class="flex items-center gap-2">
                     @if (\App\Filament\Pages\JournalHistory::canAccess())
-                        <a
-                            href="{{ \App\Filament\Pages\JournalHistory::getUrl() }}"
-                            class="inline-flex items-center gap-1.5 text-xs font-semibold text-primary-600 dark:text-primary-400 hover:text-primary-700 hover:underline bg-primary-50 dark:bg-primary-950/60 border border-primary-200 dark:border-primary-800/80 px-2.5 py-1 rounded-lg transition-colors"
+                        <x-filament::button
+                            tag="a"
+                            :href="\App\Filament\Pages\JournalHistory::getUrl()"
+                            color="primary"
+                            outlined
+                            size="xs"
+                            icon="heroicon-o-clipboard-document-check"
                         >
-                            <x-filament::icon icon="heroicon-o-clipboard-document-check" class="h-3.5 w-3.5" />
-                            <span>Riwayat Jurnal</span>
-                        </a>
+                            Riwayat Jurnal
+                        </x-filament::button>
                     @endif
                     <x-filament::badge color="primary">
                         {{ $activeCycle }}
@@ -141,6 +144,14 @@
                                         <x-filament::icon icon="heroicon-m-arrow-right" class="h-3 w-3" />
                                     </a>
                                 @endif
+                            @elseif (! empty($s['is_kbm_disabled']))
+                                <x-filament::badge color="{{ $s['kbm_disabled_reason']['color'] ?? 'teal' }}" size="sm" icon="heroicon-o-briefcase">
+                                    {{ $s['status_label'] }}
+                                </x-filament::badge>
+
+                                <span class="inline-flex items-center gap-1 text-xs text-teal-700 dark:text-teal-300 font-medium">
+                                    <span>Bebas Jurnal</span>
+                                </span>
                             @elseif ($s['is_expired'] ?? $s['is_overdue'])
                                 <x-filament::badge color="danger" size="sm" icon="heroicon-o-x-circle">
                                     Tidak Mengisi Jurnal

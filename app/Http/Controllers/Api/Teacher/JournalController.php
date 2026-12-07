@@ -6,10 +6,13 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\StoreJournalRequest;
 use App\Http\Requests\Api\UpdateJournalRequest;
 use App\Http\Resources\Api\JournalResource;
+use App\Models\AcademicYear;
 use App\Models\Attendance;
 use App\Models\Journal;
 use App\Models\Schedule;
+use App\Services\AcademicCalendarService;
 use App\Traits\ApiResponser;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -69,9 +72,17 @@ class JournalController extends Controller
             $data = $request->all();
         }
 
-        $schedule = Schedule::findOrFail($data['schedule_id']);
+        $schedule = Schedule::with('classroom.classLevel')->findOrFail($data['schedule_id']);
         if ($schedule->teacher_id !== $teacher->id) {
             return $this->errorResponse('Anda tidak memiliki akses ke jadwal ini', 403);
+        }
+
+        $dateStr = Carbon::parse($data['date'])->toDateString();
+        $calendarService = app(AcademicCalendarService::class);
+        $exclusionsMap = $calendarService->buildExclusionsLookupMap($dateStr, $dateStr, AcademicYear::getActiveId());
+        $kbmDisabledReason = $calendarService->getKbmDisabledReason($dateStr, $schedule->classroom?->classLevel?->name, $exclusionsMap);
+        if ($kbmDisabledReason && ! Carbon::parse($dateStr)->isWeekend()) {
+            return $this->errorResponse("Kelas {$schedule->classroom?->name} sedang {$kbmDisabledReason['badge_label']} ({$kbmDisabledReason['title']}), sehingga guru tidak perlu mengisi jurnal KBM.", 422);
         }
 
         $alreadyFilled = Journal::where('schedule_id', $data['schedule_id'])

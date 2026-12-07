@@ -3,11 +3,15 @@
 namespace App\Filament\Widgets;
 
 use App\Filament\Resources\LeaveRequests\LeaveRequestResource;
+use App\Filament\Resources\PklJournals\PklJournalResource;
+use App\Models\AcademicYear;
 use App\Models\Attendance;
 use App\Models\LeaveRequest;
 use App\Models\Schedule;
 use App\Models\SystemConfiguration;
 use App\Models\User;
+use App\Services\AcademicCalendarService;
+use App\Services\PklService;
 use App\Support\PermissionHelper;
 use Carbon\Carbon;
 use Filament\Facades\Filament;
@@ -19,6 +23,8 @@ class StudentAttendanceWidget extends Widget
     protected string $view = 'filament.widgets.student-attendance-widget';
 
     protected int|string|array $columnSpan = 'full';
+
+    protected static ?int $sort = 1;
 
     public static function canView(): bool
     {
@@ -83,7 +89,14 @@ class StudentAttendanceWidget extends Widget
 
         $percentage = $total > 0 ? round(($hadir / $total) * 100, 1) : 100.0;
 
-        $todaySchedules = $dayName ? Schedule::with(['subject', 'room', 'teacher'])
+        $pklService = app(PklService::class);
+        $studentGrade = $pklService->getStudentGrade($user);
+        $calendarService = app(AcademicCalendarService::class);
+        $todayStr = $today->toDateString();
+        $exclusionsMap = $calendarService->buildExclusionsLookupMap($todayStr, $todayStr, AcademicYear::getActiveId());
+        $kbmDisabledReason = $calendarService->getKbmDisabledReason($todayStr, $studentGrade, $exclusionsMap);
+
+        $todaySchedules = ($dayName && $kbmDisabledReason === null) ? Schedule::with(['subject', 'room', 'teacher'])
             ->whereIn('classroom_id', $classroomIds)
             ->where('day_of_week', $dayName)
             ->where('cycle_type', $activeCycle)
@@ -97,6 +110,13 @@ class StudentAttendanceWidget extends Widget
             ->get();
 
         $createLeaveUrl = LeaveRequestResource::getUrl('create');
+        $pklWindow = $pklService->resolvePklJournalWindow($user);
+        $createPklJournalUrl = ! empty($pklWindow['is_active'])
+            ? PklJournalResource::getUrl('create')
+            : null;
+        $listPklJournalUrl = ! empty($pklWindow['is_active'])
+            ? PklJournalResource::getUrl('index')
+            : null;
 
         return [
             'stats' => [
@@ -112,8 +132,12 @@ class StudentAttendanceWidget extends Widget
                 'percentage' => $percentage,
                 'history' => $attendances->take(10),
                 'today_schedules' => $todaySchedules,
+                'kbm_disabled_reason' => $kbmDisabledReason,
                 'recent_leaves' => $recentLeaves,
                 'create_leave_url' => $createLeaveUrl,
+                'pkl_window' => $pklWindow,
+                'create_pkl_journal_url' => $createPklJournalUrl,
+                'list_pkl_journal_url' => $listPklJournalUrl,
             ],
         ];
     }

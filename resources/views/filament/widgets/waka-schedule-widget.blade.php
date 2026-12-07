@@ -157,6 +157,7 @@
             .scp-dot-success { background-color: #10b981; }
             .scp-dot-warning { background-color: #f59e0b; }
             .scp-dot-danger { background-color: #f43f5e; }
+            .scp-dot-teal { background-color: #0d9488; }
 
             .scp-table-container {
                 border-radius: 0.5rem;
@@ -247,6 +248,11 @@
                 background-color: #fefce8;
                 color: #854d0e;
                 border: 1px solid #fef08a;
+            }
+            .scp-status-teal {
+                background-color: #f0fdfa;
+                color: #0f766e;
+                border: 1px solid #99f6e4;
             }
             .scp-status-danger {
                 background-color: #fff1f2;
@@ -524,6 +530,7 @@
                             <option value="ALL">Semua Status Jurnal</option>
                             <option value="filled">Sudah Diisi</option>
                             <option value="unfilled">Belum Diisi</option>
+                            <option value="kbm_disabled">Sedang PKL / Non-KBM</option>
                             <option value="not_filled">Tidak Mengisi Jurnal</option>
                         </select>
                     </div>
@@ -633,6 +640,11 @@
                                                 <span class="scp-dot scp-dot-success"></span>
                                                 Sudah diisi
                                             </span>
+                                        @elseif (! empty($s['is_kbm_disabled']))
+                                            <span class="scp-status-pill scp-status-teal">
+                                                <span class="scp-dot scp-dot-teal"></span>
+                                                {{ $s['status_label'] }}
+                                            </span>
                                         @elseif ($s['is_expired'] ?? $s['is_overdue'])
                                             <span class="scp-status-pill scp-status-danger">
                                                 <span class="scp-dot scp-dot-danger"></span>
@@ -650,6 +662,38 @@
                         </tbody>
                     </table>
                 </div>
+
+                @if ($lastPage > 1)
+                    <div class="flex flex-wrap items-center justify-between gap-3 pt-2 text-xs text-gray-600 dark:text-gray-300">
+                        <span>
+                            Menampilkan <strong>{{ $pageFrom }}-{{ $pageTo }}</strong> dari <strong>{{ $filteredTotal }}</strong> jadwal
+                            (Halaman {{ $currentPage }} / {{ $lastPage }})
+                        </span>
+                        <div class="flex items-center gap-2">
+                            <x-filament::button
+                                type="button"
+                                wire:click="previousPage"
+                                :disabled="$currentPage <= 1"
+                                color="gray"
+                                size="xs"
+                                icon="heroicon-m-chevron-left"
+                            >
+                                Sebelumnya
+                            </x-filament::button>
+                            <x-filament::button
+                                type="button"
+                                wire:click="nextPage({{ $lastPage }})"
+                                :disabled="$currentPage >= $lastPage"
+                                color="gray"
+                                size="xs"
+                                icon="heroicon-m-chevron-right"
+                                icon-position="after"
+                            >
+                                Berikutnya
+                            </x-filament::button>
+                        </div>
+                    </div>
+                @endif
             @endif
         </div>
     </x-filament::section>
