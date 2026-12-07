@@ -13,8 +13,8 @@ return [
     |
     */
 
-    'mobile_apk_url' => env('MOBILE_APK_URL', 'https://github.com/Birevv/SCP_SMK_UKK/releases/download/v1.0.2/scp-mobile-v1.0.2.apk'),
-    'mobile_apk_version' => env('MOBILE_APK_VERSION', '1.0.2'),
-    'mobile_apk_sha256' => env('MOBILE_APK_SHA256', '13fc07220d446ee3397937c7c509564bfe237b767b3ff805f7cb9dfaf75ac840'),
+    'mobile_apk_url' => env('MOBILE_APK_URL', 'https://github.com/Birevv/SCP_SMK_UKK/releases/download/v1.1.0/scp-mobile-v1.1.0.apk'),
+    'mobile_apk_version' => env('MOBILE_APK_VERSION', '1.1.0'),
+    'mobile_apk_sha256' => env('MOBILE_APK_SHA256', '15b7f9fa2db6e4e9d252ebdda7e51c430de0d33009939c10e13ab1567f884b9f'),
 
 ];
