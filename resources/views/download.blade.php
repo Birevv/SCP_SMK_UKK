@@ -8,7 +8,7 @@
     $canonicalUrl = rtrim((string) config('app.url', url('/')), '/').'/download';
     $metaDescription = 'Unduh langsung aplikasi School Class Progress (SCP) untuk Android — SMK Negeri 1 Bantul. Pengelolaan jurnal mengajar, presensi siswa, dan perizinan sekolah dalam satu genggaman.';
     $apkUrl = $apkUrl ?? null;
-    $apkVersion = $apkVersion ?? '1.0.2';
+    $apkVersion = $apkVersion ?? '1.1.0';
     $apkSha256 = $apkSha256 ?? null;
 @endphp
 <!DOCTYPE html>
@@ -418,25 +418,25 @@
                 {{-- Changelog Cards Container --}}
                 <div class="max-w-4xl mx-auto mt-10 space-y-6">
 
-                    {{-- Versi 1.0.2 (Versi Terbaru) --}}
+                    {{-- Versi 1.1.0 (Versi Terbaru) --}}
                     <div class="rounded-2xl bg-card border border-hairline-strong p-6 sm:p-9 shadow-sheet">
                         
                         {{-- Header Rilis --}}
                         <div class="pb-5 border-b border-hairline flex flex-wrap items-center justify-between gap-3">
                             <div class="flex items-center gap-3">
-                                <h3 class="text-lg sm:text-xl font-bold text-ink">Changelog SCP — Versi {{ $apkVersion }}</h3>
+                                <h3 class="text-lg sm:text-xl font-bold text-ink">Changelog SCP: Versi {{ $apkVersion }}</h3>
                                 <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30">
                                     Versi Terbaru
                                 </span>
                             </div>
-                            <span class="text-xs text-ink-muted tabular-nums">Tanggal Rilis: 19 November 2026</span>
+                            <span class="text-xs text-ink-muted tabular-nums">Tanggal Rilis: 7 Desember 2026</span>
                         </div>
 
                         {{-- Tujuan Pembaruan --}}
                         <div class="pt-6">
                             <h4 class="text-xs font-bold text-ink uppercase tracking-wider">Tujuan Pembaruan:</h4>
                             <p class="text-sm text-ink-secondary leading-relaxed mt-2">
-                                Menambahkan fitur pengeditan jurnal mengajar guru, menertibkan akses pengisian jurnal berdasarkan waktu jadwal hari ini, serta menyempurnakan navigasi tombol kembali sistem Android dan tampilan dashboard siswa.
+                                Menghadirkan modul Jurnal PKL khusus siswa Kelas XII yang terhubung langsung dengan Kalender Akademik, menonaktifkan jadwal KBM kelas PKL secara otomatis beserta pengecualian jurnal bagi guru pengajar, serta menyediakan sistem pengingat harian dengan batas waktu 1 hari (H+1).
                             </p>
                         </div>
 
@@ -450,7 +450,7 @@
                                             <path d="m4.5 12.75 6 6 9-13.5" />
                                         </svg>
                                     </span>
-                                    <span><strong>Edit Jurnal Mengajar Guru:</strong> Guru kini dapat memperbarui catatan jurnal dan presensi langsung dari halaman Riwayat Jurnal melalui alur edit terintegrasi.</span>
+                                    <span><strong>Jurnal PKL Siswa Berbasis Kalender Akademik:</strong> Fitur input, edit, foto kegiatan realtime, dan riwayat Jurnal PKL aktif otomatis sesuai periode PKL pada Kalender Akademik (dengan hari Sabtu dan Minggu bersifat opsional sesuai jadwal DUDI).</span>
                                 </li>
                                 <li class="flex items-start gap-3">
                                     <span class="w-5 h-5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 mt-0.5">
@@ -458,7 +458,7 @@
                                             <path d="m4.5 12.75 6 6 9-13.5" />
                                         </svg>
                                     </span>
-                                    <span><strong>Validasi Jadwal &amp; Timeline Mengajar:</strong> Pengisian jurnal mengikuti status jadwal aktif hari ini dan tampilan linimasa jadwal guru diperjelas.</span>
+                                    <span><strong>Pengingat Harian &amp; Batas Waktu 1 Hari (H+1):</strong> Banner pengingat di dashboard Web dan Mobile, notifikasi terjadwal, serta notifikasi lokal HP mengingatkan siswa untuk mengisi Jurnal PKL maksimal hingga H+1 pukul 23:59 WIB.</span>
                                 </li>
                                 <li class="flex items-start gap-3">
                                     <span class="w-5 h-5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 mt-0.5">
@@ -466,7 +466,7 @@
                                             <path d="m4.5 12.75 6 6 9-13.5" />
                                         </svg>
                                     </span>
-                                    <span><strong>Navigasi Tombol Kembali Android:</strong> Tombol kembali sistem kini menavigasi mundur antar halaman bersarang atau kembali ke tab beranda tanpa langsung menutup aplikasi, disertai konfirmasi saat formulir belum disimpan.</span>
+                                    <span><strong>Penonaktifan Jadwal Kelas XII &amp; Pengecualian Jurnal Guru:</strong> Jadwal pelajaran hari ini otomatis dinonaktifkan untuk siswa yang sedang PKL, dan jadwal guru pengajar kelas PKL berstatus <em>Sedang PKL (Bebas Jurnal)</em> tanpa memicu peringatan keterlambatan atau status Tidak Mengisi Jurnal.</span>
                                 </li>
                                 <li class="flex items-start gap-3">
                                     <span class="w-5 h-5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 mt-0.5">
@@ -474,11 +474,45 @@
                                             <path d="m4.5 12.75 6 6 9-13.5" />
                                         </svg>
                                     </span>
-                                    <span><strong>Pembaruan Dashboard Siswa &amp; Status Data:</strong> Penyempurnaan tampilan jadwal aktif pada dashboard siswa serta penanganan status muat ulang saat terjadi gangguan koneksi pada riwayat jurnal.</span>
+                                    <span><strong>Sinkronisasi Mobile ke Web &amp; Optimasi Dashboard:</strong> Pengisian, perubahan, dan unggahan foto Jurnal PKL dari aplikasi Mobile langsung tersinkronisasi ke panel Web, dilengkapi paginasi jadwal Waka Kurikulum dan perbaikan kontras tombol pada mode gelap.</span>
                                 </li>
                             </ul>
                         </div>
 
+                    </div>
+
+                    {{-- Versi 1.0.2 (Rilis Sebelumnya) --}}
+                    <div class="rounded-2xl bg-card border border-hairline p-6 sm:p-8 opacity-90 transition-opacity hover:opacity-100">
+                        <div class="pb-4 border-b border-hairline flex flex-wrap items-center justify-between gap-3">
+                            <div class="flex items-center gap-3">
+                                <h3 class="text-base sm:text-lg font-bold text-ink">Changelog SCP — Versi 1.0.2</h3>
+                                <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                                    Rilis Sebelumnya
+                                </span>
+                            </div>
+                            <span class="text-xs text-ink-muted tabular-nums">19 November 2026</span>
+                        </div>
+
+                        <div class="pt-4">
+                            <ul class="space-y-2 text-xs sm:text-sm text-ink-secondary">
+                                <li class="flex items-start gap-2.5">
+                                    <span class="text-ink-muted mt-0.5">•</span>
+                                    <span><strong>Edit Jurnal Mengajar Guru:</strong> Guru kini dapat memperbarui catatan jurnal dan presensi langsung dari halaman Riwayat Jurnal melalui alur edit terintegrasi.</span>
+                                </li>
+                                <li class="flex items-start gap-2.5">
+                                    <span class="text-ink-muted mt-0.5">•</span>
+                                    <span><strong>Validasi Jadwal &amp; Timeline Mengajar:</strong> Pengisian jurnal mengikuti status jadwal aktif hari ini dan tampilan linimasa jadwal guru diperjelas.</span>
+                                </li>
+                                <li class="flex items-start gap-2.5">
+                                    <span class="text-ink-muted mt-0.5">•</span>
+                                    <span><strong>Navigasi Tombol Kembali Android:</strong> Tombol kembali sistem kini menavigasi mundur antar halaman bersarang atau kembali ke tab beranda tanpa langsung menutup aplikasi, disertai konfirmasi saat formulir belum disimpan.</span>
+                                </li>
+                                <li class="flex items-start gap-2.5">
+                                    <span class="text-ink-muted mt-0.5">•</span>
+                                    <span><strong>Pembaruan Dashboard Siswa &amp; Status Data:</strong> Penyempurnaan tampilan jadwal aktif pada dashboard siswa serta penanganan status muat ulang saat terjadi gangguan koneksi pada riwayat jurnal.</span>
+                                </li>
+                            </ul>
+                        </div>
                     </div>
 
                     {{-- Versi 1.0.1 (Rilis Sebelumnya) --}}
