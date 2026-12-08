@@ -19,12 +19,22 @@ class PklJournalResource extends JsonResource
             'date' => $this->date?->format('Y-m-d'),
             'date_formatted' => $this->date?->copy()->locale('id')->translatedFormat('d M Y'),
             'status' => $this->status,
-            'workplace_name' => $this->workplace_name,
+            'work_mode' => $this->work_mode,
+            'validation_status' => $this->validation_status ?? 'pending',
+            'can_edit' => ($this->validation_status ?? 'pending') !== 'approved'
+                && $this->date !== null
+                && now('Asia/Jakarta')->lessThanOrEqualTo($this->date->copy()->addDay()->endOfDay()),
+            'dudi_id' => $this->dudi_id,
+            'pkl_placement_id' => $this->pkl_placement_id,
+            'dudi_name' => $this->resolved_workplace_name,
+            'workplace_name' => $this->resolved_workplace_name,
             'activity_description' => $this->activity_description,
             'activity_photo' => $this->activity_photo,
-            'activity_photo_url' => $this->activity_photo_url,
+            'activity_photo_url' => $this->resolveActivityPhotoUrl($request->getSchemeAndHttpHost()),
             'notes' => $this->notes,
             'submitted_at' => $this->submitted_at?->toIso8601String(),
+            'edited_at' => $this->edited_at?->toIso8601String(),
+            'edit_logs_count' => is_array($this->edit_logs) ? count($this->edit_logs) : 0,
             'created_at' => $this->created_at?->toIso8601String(),
         ];
     }

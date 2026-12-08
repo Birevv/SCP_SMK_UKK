@@ -128,7 +128,7 @@ CSV;
         $this->assertEquals('2026/2027', $parsed['academic_year_name']);
         $this->assertEquals(2026, $parsed['start_year']);
         $this->assertEquals(2027, $parsed['end_year']);
-        $this->assertEquals(45, $parsed['total_events']);
+        $this->assertEquals(46, $parsed['total_events']);
         $this->assertNotEmpty($parsed['events']);
 
         // Check specific key events
@@ -150,12 +150,18 @@ CSV;
         $this->assertEquals('ukk', $ukk['category']);
         $this->assertEquals(['XII'], $ukk['target_grades']);
 
-        // 3. Penerjunan siswa PKL (target_grades: XI, XII)
+        // 3. Penerjunan siswa PKL (target_grades: XI, XII) & rentang otomatis Pelaksanaan PKL
         $pkl = $events->firstWhere('title', 'Penerjunan siswa PKL');
         $this->assertNotNull($pkl);
         $this->assertEquals('2026-12-14', $pkl['start_date']);
         $this->assertEquals('pkl', $pkl['category']);
         $this->assertEquals(['XI', 'XII'], $pkl['target_grades']);
+
+        $pklRange = $events->firstWhere('title', 'Pelaksanaan PKL');
+        $this->assertNotNull($pklRange);
+        $this->assertEquals('2026-12-14', $pklRange['start_date']);
+        $this->assertEquals('2027-04-23', $pklRange['end_date']);
+        $this->assertEquals('pkl', $pklRange['category']);
 
         // 4. Hari Kemerdekaan RI ke-81 (requires_attendance: true)
         $kemerdekaan = $events->firstWhere('title', 'Hari Kemerdekaan RI ke-81');
@@ -188,8 +194,8 @@ CSV;
         $result = $service->import($parsed, null, true, null);
 
         $this->assertTrue($result['success']);
-        $this->assertEquals(45, $result['total_events']);
-        $this->assertEquals(45, $result['created_count']);
+        $this->assertEquals(47, $result['total_events']);
+        $this->assertEquals(47, $result['created_count']);
         $this->assertContains('2026/2027 - Ganjil', $result['academic_years_affected']);
         $this->assertContains('2026/2027 - Genap', $result['academic_years_affected']);
 
@@ -208,13 +214,13 @@ CSV;
 
         $this->assertGreaterThan(0, $ganjilEventsCount);
         $this->assertGreaterThan(0, $genapEventsCount);
-        $this->assertEquals(45, $ganjilEventsCount + $genapEventsCount);
+        $this->assertEquals(47, $ganjilEventsCount + $genapEventsCount);
 
         // Re-importing should update without duplicates
         $reimportResult = $service->import($parsed, null, true, null);
         $this->assertEquals(0, $reimportResult['created_count']);
-        $this->assertEquals(45, $reimportResult['updated_count']);
-        $this->assertEquals(45, AcademicEvent::count());
+        $this->assertEquals(47, $reimportResult['updated_count']);
+        $this->assertEquals(47, AcademicEvent::count());
 
         unlink($tempFile);
     }
@@ -252,15 +258,15 @@ CSV;
         // Preview should be populated
         $preview = $page->get('kaldikPreviewData');
         $this->assertNotNull($preview);
-        $this->assertEquals(45, $preview['total_events']);
+        $this->assertEquals(46, $preview['total_events']);
         $this->assertEquals('SMKN 1 BANTUL', $preview['school_name']);
 
         // Execute import
         $page->call('executeImportKaldik');
         $page->assertSet('showImportKaldikModal', false);
 
-        // Verify database has the 45 events
-        $this->assertEquals(45, AcademicEvent::count());
+        // Verify database has the 47 events (termasuk Pelaksanaan PKL lintas semester Ganjil & Genap)
+        $this->assertEquals(47, AcademicEvent::count());
 
         // Test sample download
         $response = $page->instance()->downloadSampleKaldik();

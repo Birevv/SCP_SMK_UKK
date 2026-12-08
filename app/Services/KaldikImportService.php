@@ -127,7 +127,8 @@ class KaldikImportService
             $yearCache = [];
 
             foreach ($events as $event) {
-                $yearId = $this->resolveAcademicYearId(
+                $yearIds = [];
+                $startYearId = $this->resolveAcademicYearId(
                     $event,
                     $targetAcademicYearId,
                     $parsedData,
@@ -135,13 +136,29 @@ class KaldikImportService
                     $yearCache
                 );
 
-                if (! $yearId) {
-                    continue;
+                if ($startYearId) {
+                    $yearIds[] = $startYearId;
                 }
 
-                $yearModel = $yearCache[$yearId] ?? AcademicYear::find($yearId);
-                if ($yearModel && ! in_array($yearModel->name, $affectedYears, true)) {
-                    $affectedYears[$yearId] = $yearModel->name;
+                // Jika event memiliki rentang lintas semester (misal Pelaksanaan PKL Des 2026 -> Apr 2027),
+                // simpan juga ke tahun ajaran/semester tanggal akhir agar tampil di kedua semester
+                if (! empty($event['end_date']) && $event['end_date'] !== $event['start_date']) {
+                    $endEventProxy = array_merge($event, ['start_date' => $event['end_date']]);
+                    $endYearId = $this->resolveAcademicYearId(
+                        $endEventProxy,
+                        $targetAcademicYearId,
+                        $parsedData,
+                        $autoSyncDates,
+                        $yearCache
+                    );
+
+                    if ($endYearId && ! in_array($endYearId, $yearIds, true)) {
+                        $yearIds[] = $endYearId;
+                    }
+                }
+
+                if (empty($yearIds)) {
+                    continue;
                 }
 
                 $categoryValue = $event['category'] instanceof AcademicEventCategory
@@ -162,21 +179,28 @@ class KaldikImportService
                     'created_by' => $userId,
                 ];
 
-                $existing = AcademicEvent::where('academic_year_id', $yearId)
-                    ->whereDate('start_date', $event['start_date'])
-                    ->where('title', $event['title'])
-                    ->first();
+                foreach ($yearIds as $yearId) {
+                    $yearModel = $yearCache[$yearId] ?? AcademicYear::find($yearId);
+                    if ($yearModel && ! in_array($yearModel->name, $affectedYears, true)) {
+                        $affectedYears[$yearId] = $yearModel->name;
+                    }
 
-                if ($existing) {
-                    $existing->update($payload);
-                    $updatedCount++;
-                } else {
-                    AcademicEvent::create(array_merge([
-                        'academic_year_id' => $yearId,
-                        'start_date' => $event['start_date'],
-                        'title' => $event['title'],
-                    ], $payload));
-                    $createdCount++;
+                    $existing = AcademicEvent::where('academic_year_id', $yearId)
+                        ->whereDate('start_date', $event['start_date'])
+                        ->where('title', $event['title'])
+                        ->first();
+
+                    if ($existing) {
+                        $existing->update($payload);
+                        $updatedCount++;
+                    } else {
+                        AcademicEvent::create(array_merge([
+                            'academic_year_id' => $yearId,
+                            'start_date' => $event['start_date'],
+                            'title' => $event['title'],
+                        ], $payload));
+                        $createdCount++;
+                    }
                 }
 
                 if (isset($categoriesCount[$categoryValue])) {
@@ -188,9 +212,11 @@ class KaldikImportService
 
             return [
                 'success' => true,
-                'total_events' => count($events),
+                'total_events' => $createdCount + $updatedCount,
+                'parsed_events' => count($events),
                 'created_count' => $createdCount,
                 'updated_count' => $updatedCount,
+                'academic_year_ids_affected' => array_keys($affectedYears),
                 'academic_years_affected' => array_values($affectedYears),
                 'categories_count' => $categoriesCount,
                 'effective_weeks_summary' => $parsedData['effective_weeks'] ?? [],
@@ -344,6 +370,9 @@ class KaldikImportService
             }
         }
 
+        $events = $this->synthesizePklPeriodEvents($events, $categoriesCount, $meta);
+        $events = $this->adjustPostPklExamTargetGrades($events);
+
         return [
             'school_name' => $meta['school_name'],
             'academic_year_name' => $meta['academic_year_name'],
@@ -478,6 +507,12 @@ class KaldikImportService
             }
         }
 
+        // 5b. Otomatis bentuk rentang waktu Pelaksanaan PKL dari pasangan Penerjunan/Pelepasan -> Penarikan/Penyerahan
+        $events = $this->synthesizePklPeriodEvents($events, $categoriesCount, $meta);
+
+        // 5c. Kecualikan Kelas XII dari agenda PSTS/PSAS setelah tanggal penerjunan PKL (fokus PKL)
+        $events = $this->adjustPostPklExamTargetGrades($events);
+
         // 6. Parse Bagian Perhitungan Minggu Efektif
         $effectiveWeeks = $this->parseEffectiveWeeksSection($effectiveWeeksRows);
 
@@ -491,6 +526,214 @@ class KaldikImportService
             'categories_count' => $categoriesCount,
             'total_events' => count($events),
         ];
+    }
+
+    /**
+     * Membentuk agenda rentang waktu Pelaksanaan PKL secara otomatis dari pasangan milestone
+     * Penerjunan/Pelepasan PKL hingga Penarikan/Penyerahan PKL yang tertulis sebagai tanggal tunggal di Excel.
+     */
+    protected function synthesizePklPeriodEvents(array $events, array &$categoriesCount, array $meta = []): array
+    {
+        $startKeywords = '/\b(penerjunan|pelepasan|pengantaran|keberangkatan|mulai|awal)\b/i';
+        $endKeywords = '/\b(penarikan|penyerahan|pemulangan|selesai|akhir|berakhir)\b/i';
+
+        $pklEvents = [];
+        foreach ($events as $idx => $ev) {
+            $cat = $ev['category'] instanceof AcademicEventCategory
+                ? $ev['category']->value
+                : (string) ($ev['category'] ?? '');
+
+            if ($cat === AcademicEventCategory::PKL->value && ! empty($ev['start_date'])) {
+                $pklEvents[] = ['index' => $idx, 'event' => $ev];
+            }
+        }
+
+        if (count($pklEvents) < 2) {
+            return $events;
+        }
+
+        usort($pklEvents, fn ($a, $b) => strcmp($a['event']['start_date'], $b['event']['start_date']));
+
+        $startMilestones = array_values(array_filter(
+            $pklEvents,
+            fn ($item) => preg_match($startKeywords, (string) $item['event']['title']) === 1
+        ));
+        $endMilestones = array_values(array_filter(
+            $pklEvents,
+            fn ($item) => preg_match($endKeywords, (string) $item['event']['title']) === 1
+        ));
+
+        // Fallback jika hanya ada Penyerahan (mulai) dan Penarikan (selesai)
+        if (empty($startMilestones) && count($endMilestones) >= 2) {
+            $startMilestones = array_values(array_filter(
+                $pklEvents,
+                fn ($item) => preg_match('/\bpenyerahan\b/i', (string) $item['event']['title']) === 1
+            ));
+            $endMilestones = array_values(array_filter(
+                $pklEvents,
+                fn ($item) => preg_match('/\b(penarikan|pemulangan|selesai|akhir|berakhir)\b/i', (string) $item['event']['title']) === 1
+            ));
+        }
+
+        $usedEndIndices = [];
+        $synthesized = [];
+
+        foreach ($startMilestones as $startItem) {
+            $startEv = $startItem['event'];
+            $startCarbon = Carbon::parse($startEv['start_date'])->startOfDay();
+
+            $matchedEndItem = null;
+            foreach ($endMilestones as $endItem) {
+                if ($endItem['index'] === $startItem['index'] || in_array($endItem['index'], $usedEndIndices, true)) {
+                    continue;
+                }
+
+                $endEv = $endItem['event'];
+                $endDateStr = $endEv['end_date'] ?? $endEv['start_date'];
+                $endCarbon = Carbon::parse($endDateStr)->startOfDay();
+
+                if ($endCarbon->lte($startCarbon) || $startCarbon->diffInDays($endCarbon) > 366) {
+                    continue;
+                }
+
+                $gradesA = $startEv['target_grades'] ?? null;
+                $gradesB = $endEv['target_grades'] ?? null;
+                if (! empty($gradesA) && ! empty($gradesB) && count(array_intersect($gradesA, $gradesB)) === 0) {
+                    continue;
+                }
+
+                $matchedEndItem = $endItem;
+                break;
+            }
+
+            if (! $matchedEndItem) {
+                continue;
+            }
+
+            $usedEndIndices[] = $matchedEndItem['index'];
+            $endEv = $matchedEndItem['event'];
+            $startDateStr = $startEv['start_date'];
+            $endDateStr = $endEv['end_date'] ?? $endEv['start_date'];
+
+            // Hindari duplikasi jika sudah ada event PKL multi-hari dengan rentang sama
+            $alreadyCovered = false;
+            foreach ($events as $existingEv) {
+                $existingCat = $existingEv['category'] instanceof AcademicEventCategory
+                    ? $existingEv['category']->value
+                    : (string) ($existingEv['category'] ?? '');
+                if (
+                    $existingCat === AcademicEventCategory::PKL->value
+                    && ($existingEv['start_date'] ?? null) === $startDateStr
+                    && ($existingEv['end_date'] ?? null) === $endDateStr
+                ) {
+                    $alreadyCovered = true;
+                    break;
+                }
+            }
+
+            if ($alreadyCovered) {
+                continue;
+            }
+
+            $gradesA = $startEv['target_grades'] ?? null;
+            $gradesB = $endEv['target_grades'] ?? null;
+            if (! empty($gradesA) && ! empty($gradesB)) {
+                $targetGrades = array_values(array_intersect($gradesA, $gradesB));
+            } else {
+                $targetGrades = $gradesA ?? $gradesB ?? ['XI', 'XII'];
+            }
+
+            $startDateCarbon = Carbon::parse($startDateStr);
+            $synthesized[] = [
+                'title' => 'Pelaksanaan PKL',
+                'start_date' => $startDateStr,
+                'end_date' => $endDateStr,
+                'category' => AcademicEventCategory::PKL->value,
+                'target_grades' => $targetGrades,
+                'is_holiday' => false,
+                'disable_kbm' => true,
+                'requires_attendance' => false,
+                'is_all_day' => true,
+                'description' => "Rentang otomatis PKL: {$startEv['title']} ({$startDateStr}) s.d. {$endEv['title']} ({$endDateStr})",
+                'raw_text' => "{$startDateStr} s.d. {$endDateStr} : Pelaksanaan PKL",
+                'semester' => ($startDateCarbon->month >= 7 && $startDateCarbon->month <= 12) ? 'ganjil' : 'genap',
+                'academic_year' => $meta['academic_year_name'] ?? sprintf('%04d/%04d', $meta['start_year'] ?? $startDateCarbon->year, ($meta['start_year'] ?? $startDateCarbon->year) + 1),
+            ];
+        }
+
+        foreach ($synthesized as $newEv) {
+            $events[] = $newEv;
+            $catVal = AcademicEventCategory::PKL->value;
+            $categoriesCount[$catVal] = ($categoriesCount[$catVal] ?? 0) + 1;
+        }
+
+        return $events;
+    }
+
+    /**
+     * Mengecualikan Kelas XII dari agenda PSTS/PSAS yang jatuh pada/setelah tanggal
+     * Penerjunan/Pelepasan PKL karena kelas XII difokuskan untuk PKL.
+     */
+    protected function adjustPostPklExamTargetGrades(array $events): array
+    {
+        $startKeywords = '/\b(penerjunan|pelepasan|pengantaran|keberangkatan|mulai|awal|pelaksanaan)\b/i';
+        $pklStartDate = null;
+
+        foreach ($events as $ev) {
+            $cat = $ev['category'] instanceof AcademicEventCategory
+                ? $ev['category']->value
+                : (string) ($ev['category'] ?? '');
+
+            if ($cat !== AcademicEventCategory::PKL->value || empty($ev['start_date'])) {
+                continue;
+            }
+
+            $grades = $ev['target_grades'] ?? null;
+            if (! empty($grades) && ! in_array('XII', $grades, true)) {
+                continue;
+            }
+
+            $isStartOrRange = preg_match($startKeywords, (string) ($ev['title'] ?? '')) === 1
+                || (! empty($ev['end_date']) && $ev['end_date'] > $ev['start_date']);
+
+            if ($isStartOrRange) {
+                $candidate = Carbon::parse($ev['start_date'])->startOfDay();
+                if ($pklStartDate === null || $candidate->lt($pklStartDate)) {
+                    $pklStartDate = $candidate;
+                }
+            }
+        }
+
+        if ($pklStartDate === null) {
+            return $events;
+        }
+
+        foreach ($events as $idx => $ev) {
+            $title = (string) ($ev['title'] ?? '');
+            if (empty($ev['start_date']) || preg_match('/\b(psts|psas)\b/i', $title) !== 1) {
+                continue;
+            }
+
+            // Jika judul secara eksplisit menyebut kelas XII, hormati judul tersebut
+            if (preg_match('/\b(?:kelas|kls)\.?\s*xii\b/i', $title) === 1) {
+                continue;
+            }
+
+            $eventStart = Carbon::parse($ev['start_date'])->startOfDay();
+            if ($eventStart->lt($pklStartDate)) {
+                continue;
+            }
+
+            $grades = $ev['target_grades'] ?? null;
+            if (empty($grades)) {
+                $events[$idx]['target_grades'] = ['X', 'XI'];
+            } elseif (in_array('XII', $grades, true)) {
+                $filtered = array_values(array_diff($grades, ['XII']));
+                $events[$idx]['target_grades'] = ! empty($filtered) ? $filtered : ['X', 'XI'];
+            }
+        }
+
+        return $events;
     }
 
     /**
@@ -672,7 +915,7 @@ class KaldikImportService
             $requiresAttendance = true;
         }
         // E. PKL (Praktik Kerja Lapangan)
-        elseif (preg_match('/(\bpkl\b|praktik kerja|penerjunan.*pkl|penarikan.*pkl)/i', $lowerTitle)) {
+        elseif (preg_match('/(\bpkl\b|praktik kerja|pelepasan.*pkl|penyerahan.*pkl|penerjunan.*pkl|penarikan.*pkl)/i', $lowerTitle)) {
             $category = AcademicEventCategory::PKL->value;
             $targetGrades = $targetGrades ?? ['XI', 'XII'];
             $isHoliday = false;
@@ -828,16 +1071,27 @@ class KaldikImportService
             })->first();
         }
 
+        // 3. Cek apakah Tahun Ajaran aktif saat ini mencakup tanggal event (mencegah duplikasi TA non-aktif)
+        if (! $academicYear) {
+            $activeYear = AcademicYear::getActive();
+            if ($activeYear && $activeYear->start_date && $activeYear->end_date) {
+                if ($eventDate->between($activeYear->start_date, $activeYear->end_date)) {
+                    $academicYear = $activeYear;
+                }
+            }
+        }
+
         // Tentukan batas tanggal semester standar
         $startDate = $isGanjil ? "{$startYear}-07-01" : "{$endYear}-01-01";
         $endDate = $isGanjil ? "{$startYear}-12-31" : "{$endYear}-07-10";
 
         if (! $academicYear) {
+            $hasAnyActiveYear = AcademicYear::where('is_active', true)->exists();
             $academicYear = AcademicYear::create([
                 'name' => $expectedNameSlash,
                 'start_date' => $startDate,
                 'end_date' => $endDate,
-                'is_active' => false,
+                'is_active' => ! $hasAnyActiveYear,
             ]);
         } elseif ($autoSyncDates && (! $academicYear->start_date || ! $academicYear->end_date)) {
             $academicYear->update([

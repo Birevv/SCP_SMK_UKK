@@ -26,7 +26,7 @@ class StudentPklJournalController extends Controller
             return $this->errorResponse('Fitur Jurnal PKL hanya tersedia pada periode PKL aktif untuk tingkat kelas Anda.', 403);
         }
 
-        $query = PklJournal::with(['classroom', 'academicEvent'])
+        $query = PklJournal::with(['classroom', 'academicEvent', 'dudi', 'placement'])
             ->where('student_id', $student->id)
             ->latest('date');
 
@@ -64,14 +64,27 @@ class StudentPklJournalController extends Controller
         }
 
         $classroom = $student->classroom;
+        $activePlacement = $student->activePklPlacement()->with('dudi')->first();
+
         $data['student_id'] = $student->id;
         $data['classroom_id'] = $classroom?->id ?? $student->classroom_id;
         $data['academic_year_id'] = AcademicYear::getActiveId();
         $data['academic_event_id'] = $check['event']?->id;
+        $data['pkl_placement_id'] = $activePlacement?->id;
+        $data['dudi_id'] = $activePlacement?->dudi_id;
+        if ($activePlacement?->dudi) {
+            $data['workplace_name'] = $activePlacement->dudi->name;
+        }
+        if (($data['status'] ?? 'Hadir') === 'Hadir') {
+            $data['work_mode'] = $data['work_mode'] ?? 'WFO';
+        } else {
+            $data['work_mode'] = null;
+        }
+
         $data['submitted_at'] = Carbon::now('Asia/Jakarta');
 
         $journal = PklJournal::create($data);
-        $journal->load(['classroom', 'academicEvent']);
+        $journal->load(['classroom', 'academicEvent', 'dudi', 'placement']);
 
         return $this->successResponse(new PklJournalResource($journal), 'Jurnal PKL berhasil disimpan', 201);
     }
@@ -84,7 +97,7 @@ class StudentPklJournalController extends Controller
             return $this->errorResponse('Anda tidak memiliki akses ke Jurnal PKL ini.', 403);
         }
 
-        $pklJournal->load(['classroom', 'academicEvent']);
+        $pklJournal->load(['classroom', 'academicEvent', 'dudi', 'placement']);
 
         return $this->successResponse(new PklJournalResource($pklJournal), 'Detail Jurnal PKL berhasil diambil');
     }
@@ -97,6 +110,10 @@ class StudentPklJournalController extends Controller
             return $this->errorResponse('Anda tidak memiliki akses ke Jurnal PKL ini.', 403);
         }
 
+        if ($pklJournal->isValidated()) {
+            return $this->errorResponse('Jurnal PKL yang sudah disetujui pembimbing tidak dapat diubah.', 422);
+        }
+
         $deadline = $pklJournal->date->copy()->addDay()->endOfDay();
         if (Carbon::now('Asia/Jakarta')->greaterThan($deadline)) {
             return $this->errorResponse('Batas waktu perubahan Jurnal PKL (1 hari) sudah berakhir.', 422);
@@ -105,6 +122,12 @@ class StudentPklJournalController extends Controller
         $data = $request->validated();
         unset($data['date']);
 
+        if (($data['status'] ?? $pklJournal->status) === 'Hadir') {
+            $data['work_mode'] = $data['work_mode'] ?? $pklJournal->work_mode ?? 'WFO';
+        } else {
+            $data['work_mode'] = null;
+        }
+
         if ($request->hasFile('activity_photo')) {
             if ($pklJournal->activity_photo && Storage::disk('public')->exists($pklJournal->activity_photo)) {
                 Storage::disk('public')->delete($pklJournal->activity_photo);
@@ -112,8 +135,15 @@ class StudentPklJournalController extends Controller
             $data['activity_photo'] = $request->file('activity_photo')->store('pkl_journal_photos', 'public');
         }
 
+        $data['edit_logs'] = $pklJournal->appendEditLog(
+            $pklJournal->only(['status', 'work_mode', 'workplace_name', 'activity_description', 'notes', 'activity_photo']),
+            $data,
+            $student->id
+        );
+        $data['edited_at'] = Carbon::now('Asia/Jakarta');
+
         $pklJournal->update($data);
-        $pklJournal->load(['classroom', 'academicEvent']);
+        $pklJournal->load(['classroom', 'academicEvent', 'dudi', 'placement']);
 
         return $this->successResponse(new PklJournalResource($pklJournal), 'Jurnal PKL berhasil diperbarui');
     }

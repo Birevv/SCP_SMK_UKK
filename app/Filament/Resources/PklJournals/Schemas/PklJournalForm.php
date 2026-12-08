@@ -92,20 +92,53 @@ class PklJournalForm
                     ->required()
                     ->live(),
 
+                Select::make('work_mode')
+                    ->label('Mode / Lokasi Kerja')
+                    ->options(PklJournal::WORK_MODES)
+                    ->default('WFO')
+                    ->visible(fn (Get $get) => ($get('status') ?? 'Hadir') === 'Hadir')
+                    ->required(fn (Get $get) => ($get('status') ?? 'Hadir') === 'Hadir')
+                    ->helperText('Pilih WFO (di kantor/DUDI), WFA, WFC, atau WFH sesuai penugasan hari ini.'),
+
                 TextInput::make('workplace_name')
                     ->label('Nama Instansi / Tempat PKL (DUDI)')
                     ->placeholder('Contoh: PT Teknologi Nusantara / Bengkel Maju Jaya')
                     ->maxLength(150)
                     ->default(function () {
+                        /** @var User|null $user */
                         $user = Auth::user();
                         if (! $user) {
                             return null;
+                        }
+
+                        $activePlacement = $user->activePklPlacement()->with('dudi')->first();
+                        if ($activePlacement?->dudi) {
+                            return $activePlacement->dudi->name;
                         }
 
                         return PklJournal::where('student_id', $user->id)
                             ->whereNotNull('workplace_name')
                             ->latest('date')
                             ->value('workplace_name');
+                    })
+                    ->disabled(function () {
+                        /** @var User|null $user */
+                        $user = Auth::user();
+                        if (! $user || $user->hasRole('Super Admin') || $user->role?->name === 'Super Admin') {
+                            return false;
+                        }
+
+                        return $user->activePklPlacement()->whereNotNull('dudi_id')->exists();
+                    })
+                    ->dehydrated()
+                    ->helperText(function () {
+                        /** @var User|null $user */
+                        $user = Auth::user();
+                        if ($user && $user->activePklPlacement()->whereNotNull('dudi_id')->exists()) {
+                            return 'Nama DUDI tersinkron otomatis dari data Penempatan PKL Anda.';
+                        }
+
+                        return null;
                     })
                     ->required(fn (Get $get) => ($get('status') ?? 'Hadir') === 'Hadir'),
 

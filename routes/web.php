@@ -6,6 +6,7 @@ use App\Http\Controllers\DocsController;
 use App\Http\Controllers\DownloadPageController;
 use App\Http\Controllers\JournalPhotoUploadController;
 use App\Http\Controllers\LandingController;
+use App\Http\Controllers\PklJournalPhotoController;
 use App\Http\Middleware\LandingSecurityHeaders;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
@@ -104,3 +105,12 @@ Route::get('/attendance-report/export-excel', [AttendanceReportExportController:
 Route::post('/journals/upload-realtime-photo', [JournalPhotoUploadController::class, 'upload'])
     ->middleware(['auth'])
     ->name('admin.journals.upload-realtime-photo');
+
+// Download Bukti Foto Jurnal PKL (Satuan & Bulk ZIP untuk Print)
+Route::get('/pkl-journals/download-photos-bulk', [PklJournalPhotoController::class, 'downloadBulk'])
+    ->middleware(['auth'])
+    ->name('pkl-journals.download-photos-bulk');
+
+Route::get('/pkl-journals/{pklJournal}/download-photo', [PklJournalPhotoController::class, 'download'])
+    ->middleware(['auth'])
+    ->name('pkl-journals.download-photo');

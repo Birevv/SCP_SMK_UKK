@@ -21,10 +21,11 @@ class StorePklJournalRequest extends FormRequest
         return [
             'date' => [$isUpdate ? 'sometimes' : 'required', 'date'],
             'status' => ['required', 'in:Hadir,Sakit,Izin'],
+            'work_mode' => ['nullable', 'in:WFO,WFA,WFC,WFH'],
             'workplace_name' => [$status === 'Hadir' ? 'required' : 'nullable', 'string', 'max:150'],
             'activity_description' => ['required', 'string'],
             'notes' => ['nullable', 'string'],
-            'activity_photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png', 'max:2048'],
+            'activity_photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png', 'max:5120'],
         ];
     }
 }

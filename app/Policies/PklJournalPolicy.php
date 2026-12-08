@@ -21,8 +21,12 @@ class PklJournalPolicy
             return false;
         }
 
-        if ($authUser->hasAnyRole(['Super Admin', 'Waka Kurikulum', 'Wali Kelas'])
-            || in_array($authUser->role?->name, ['Super Admin', 'Waka Kurikulum', 'Wali Kelas'], true)) {
+        if ($authUser->hasAnyRole(['Super Admin', 'Waka Kurikulum', 'Wali Kelas', 'Pembimbing Industri'])
+            || in_array($authUser->role?->name, ['Super Admin', 'Waka Kurikulum', 'Wali Kelas', 'Pembimbing Industri'], true)) {
+            return true;
+        }
+
+        if ($authUser->isPklSupervisor()) {
             return true;
         }
 
@@ -42,6 +46,27 @@ class PklJournalPolicy
         if ($authUser->hasAnyRole(['Super Admin', 'Waka Kurikulum'])
             || in_array($authUser->role?->name, ['Super Admin', 'Waka Kurikulum'], true)) {
             return true;
+        }
+
+        if ($authUser->isIndustryMentor()) {
+            $dudiIds = $authUser->managedDudis()->pluck('id')->all();
+            if ($pklJournal->dudi_id && in_array($pklJournal->dudi_id, $dudiIds, true)) {
+                return true;
+            }
+
+            return ! empty($dudiIds)
+                && $pklJournal->student?->pklPlacements()->whereIn('dudi_id', $dudiIds)->exists();
+        }
+
+        if ($authUser->isPklSupervisor()) {
+            $supervisedStudentIds = $authUser->supervisedPklPlacements()
+                ->where('status', '!=', 'Dibatalkan')
+                ->pluck('student_id')
+                ->all();
+
+            if (in_array($pklJournal->student_id, $supervisedStudentIds, true)) {
+                return true;
+            }
         }
 
         if ($authUser->hasRole('Wali Kelas') || $authUser->role?->name === 'Wali Kelas') {
@@ -90,6 +115,10 @@ class PklJournalPolicy
 
         if (($authUser->hasRole('Siswa') || $authUser->role?->name === 'Siswa')
             && $pklJournal->student_id === $authUser->id) {
+            if ($pklJournal->validation_status === 'approved') {
+                return false;
+            }
+
             $deadline = $pklJournal->date->copy()->addDay()->endOfDay();
 
             return Carbon::now('Asia/Jakarta')->lessThanOrEqualTo($deadline);
@@ -105,6 +134,8 @@ class PklJournalPolicy
 
     public function deleteAny(AuthUser $authUser): bool
     {
-        return $authUser->hasRole('Super Admin') || $authUser->role?->name === 'Super Admin';
+        return $authUser->hasRole('Super Admin')
+            || $authUser->role?->name === 'Super Admin'
+            || $authUser->can('DeleteAny:PklJournal');
     }
 }

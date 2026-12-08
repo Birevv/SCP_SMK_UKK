@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\QueryException;
 use Illuminate\Filesystem\FilesystemAdapter;
@@ -103,8 +104,8 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, HasName
             return false;
         }
 
-        return in_array($this->role?->name, ['Super Admin', 'Waka Kurikulum', 'Guru', 'Wali Kelas', 'Guru BK', 'Siswa'])
-            || $this->hasAnyRole(['Super Admin', 'Waka Kurikulum', 'Guru', 'Wali Kelas', 'Guru BK', 'Siswa']);
+        return in_array($this->role?->name, ['Super Admin', 'Waka Kurikulum', 'Guru', 'Wali Kelas', 'Guru BK', 'Siswa', 'Pembimbing Industri'])
+            || $this->hasAnyRole(['Super Admin', 'Waka Kurikulum', 'Guru', 'Wali Kelas', 'Guru BK', 'Siswa', 'Pembimbing Industri']);
     }
 
     public function getFilamentName(): string
@@ -318,7 +319,42 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, HasName
         if ($this->hasRole('Super Admin') || $roleName === 'Super Admin') {
             return 'Super Admin';
         }
+        if ($this->isIndustryMentor()) {
+            return 'Pembimbing Industri';
+        }
 
         return $roleName ?: 'Pengguna';
+    }
+
+    public function pklPlacements(): HasMany
+    {
+        return $this->hasMany(PklPlacement::class, 'student_id');
+    }
+
+    public function activePklPlacement(): HasOne
+    {
+        return $this->hasOne(PklPlacement::class, 'student_id')
+            ->where('status', 'Aktif')
+            ->latestOfMany();
+    }
+
+    public function supervisedPklPlacements(): HasMany
+    {
+        return $this->hasMany(PklPlacement::class, 'supervisor_teacher_id');
+    }
+
+    public function managedDudis(): HasMany
+    {
+        return $this->hasMany(Dudi::class, 'industry_mentor_user_id');
+    }
+
+    public function isIndustryMentor(): bool
+    {
+        return $this->hasRole('Pembimbing Industri') || $this->role?->name === 'Pembimbing Industri';
+    }
+
+    public function isPklSupervisor(): bool
+    {
+        return $this->supervisedPklPlacements()->where('status', '!=', 'Dibatalkan')->exists();
     }
 }

@@ -1,0 +1,236 @@
+<?php
+
+namespace App\Filament\Resources\PklPlacements;
+
+use App\Filament\Resources\PklPlacements\Pages\CreatePklPlacement;
+use App\Filament\Resources\PklPlacements\Pages\EditPklPlacement;
+use App\Filament\Resources\PklPlacements\Pages\ListPklPlacements;
+use App\Models\AcademicYear;
+use App\Models\Dudi;
+use App\Models\PklPlacement;
+use App\Models\User;
+use BackedEnum;
+use Filament\Actions\BulkActionGroup;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\DeleteBulkAction;
+use Filament\Actions\EditAction;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
+use Filament\Resources\Resource;
+use Filament\Schemas\Schema;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Auth;
+use UnitEnum;
+
+class PklPlacementResource extends Resource
+{
+    protected static ?string $model = PklPlacement::class;
+
+    protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-map-pin';
+
+    protected static UnitEnum|string|null $navigationGroup = 'Manajemen PKL';
+
+    protected static ?int $navigationSort = 2;
+
+    protected static ?string $modelLabel = 'Penempatan PKL';
+
+    protected static ?string $pluralModelLabel = 'Penempatan PKL';
+
+    protected static ?string $navigationLabel = 'Penempatan PKL';
+
+    public static function shouldRegisterNavigation(): bool
+    {
+        /** @var User|null $user */
+        $user = Auth::user();
+        if (! $user) {
+            return false;
+        }
+
+        if ($user->hasAnyRole(['Super Admin', 'Waka Kurikulum'])
+            || in_array($user->role?->name, ['Super Admin', 'Waka Kurikulum'], true)) {
+            return true;
+        }
+
+        return $user->isIndustryMentor() || $user->isPklSupervisor();
+    }
+
+    public static function getEloquentQuery(): Builder
+    {
+        $query = parent::getEloquentQuery()->with([
+            'student.classroom',
+            'dudi',
+            'supervisorTeacher',
+            'academicYear',
+        ]);
+
+        /** @var User|null $user */
+        $user = Auth::user();
+        if (! $user) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        if ($user->hasAnyRole(['Super Admin', 'Waka Kurikulum'])
+            || in_array($user->role?->name, ['Super Admin', 'Waka Kurikulum'], true)) {
+            return $query;
+        }
+
+        if ($user->isIndustryMentor()) {
+            $dudiIds = $user->managedDudis()->pluck('id')->all();
+
+            return ! empty($dudiIds)
+                ? $query->whereIn('dudi_id', $dudiIds)
+                : $query->whereRaw('1 = 0');
+        }
+
+        return $query->where('supervisor_teacher_id', $user->id);
+    }
+
+    public static function form(Schema $schema): Schema
+    {
+        return $schema
+            ->components([
+                Select::make('student_id')
+                    ->label('Siswa')
+                    ->options(fn () => User::where('status', 'Aktif')
+                        ->whereHas('role', fn ($q) => $q->where('name', 'Siswa'))
+                        ->orderBy('full_name')
+                        ->pluck('full_name', 'id'))
+                    ->searchable()
+                    ->preload()
+                    ->required(),
+
+                Select::make('dudi_id')
+                    ->label('Instansi / DUDI')
+                    ->options(fn () => Dudi::where('is_active', true)->orderBy('name')->pluck('name', 'id'))
+                    ->searchable()
+                    ->preload()
+                    ->required(),
+
+                Select::make('supervisor_teacher_id')
+                    ->label('Guru Pembimbing')
+                    ->options(fn () => User::where('status', 'Aktif')
+                        ->whereHas('role', fn ($q) => $q->whereIn('name', ['Guru', 'Wali Kelas', 'Guru BK', 'Waka Kurikulum']))
+                        ->orderBy('full_name')
+                        ->pluck('full_name', 'id'))
+                    ->searchable()
+                    ->preload(),
+
+                Select::make('academic_year_id')
+                    ->label('Tahun Ajaran')
+                    ->options(fn () => AcademicYear::orderByDesc('is_active')->orderByDesc('id')->pluck('name', 'id'))
+                    ->default(fn () => AcademicYear::getActiveId())
+                    ->searchable(),
+
+                DatePicker::make('start_date')
+                    ->label('Tanggal Mulai PKL'),
+
+                DatePicker::make('end_date')
+                    ->label('Tanggal Selesai PKL')
+                    ->afterOrEqual('start_date'),
+
+                Select::make('status')
+                    ->label('Status Penempatan')
+                    ->options([
+                        'Aktif' => 'Aktif',
+                        'Selesai' => 'Selesai',
+                        'Dibatalkan' => 'Dibatalkan',
+                    ])
+                    ->default('Aktif')
+                    ->required(),
+
+                Textarea::make('notes')
+                    ->label('Catatan Penempatan')
+                    ->rows(2)
+                    ->columnSpanFull(),
+            ]);
+    }
+
+    public static function table(Table $table): Table
+    {
+        return $table
+            ->defaultSort('id', 'desc')
+            ->columns([
+                TextColumn::make('student.full_name')
+                    ->label('Nama Siswa')
+                    ->searchable()
+                    ->sortable()
+                    ->weight('semibold'),
+
+                TextColumn::make('student.classroom.name')
+                    ->label('Kelas')
+                    ->badge()
+                    ->color('info')
+                    ->placeholder('-'),
+
+                TextColumn::make('dudi.name')
+                    ->label('Tempat PKL / DUDI')
+                    ->searchable()
+                    ->sortable(),
+
+                TextColumn::make('supervisorTeacher.full_name')
+                    ->label('Guru Pembimbing')
+                    ->placeholder('-')
+                    ->searchable()
+                    ->sortable(),
+
+                TextColumn::make('start_date')
+                    ->label('Mulai')
+                    ->date('d M Y')
+                    ->placeholder('-')
+                    ->sortable(),
+
+                TextColumn::make('end_date')
+                    ->label('Selesai')
+                    ->date('d M Y')
+                    ->placeholder('-')
+                    ->sortable(),
+
+                TextColumn::make('status')
+                    ->label('Status')
+                    ->badge()
+                    ->color(fn (string $state): string => match ($state) {
+                        'Aktif' => 'success',
+                        'Selesai' => 'info',
+                        'Dibatalkan' => 'danger',
+                        default => 'gray',
+                    }),
+            ])
+            ->filters([
+                SelectFilter::make('dudi_id')
+                    ->label('DUDI')
+                    ->relationship('dudi', 'name'),
+                SelectFilter::make('supervisor_teacher_id')
+                    ->label('Guru Pembimbing')
+                    ->relationship('supervisorTeacher', 'full_name'),
+                SelectFilter::make('status')
+                    ->label('Status')
+                    ->options([
+                        'Aktif' => 'Aktif',
+                        'Selesai' => 'Selesai',
+                        'Dibatalkan' => 'Dibatalkan',
+                    ]),
+            ])
+            ->recordActions([
+                EditAction::make(),
+                DeleteAction::make(),
+            ])
+            ->toolbarActions([
+                BulkActionGroup::make([
+                    DeleteBulkAction::make(),
+                ]),
+            ]);
+    }
+
+    public static function getPages(): array
+    {
+        return [
+            'index' => ListPklPlacements::route('/'),
+            'create' => CreatePklPlacement::route('/create'),
+            'edit' => EditPklPlacement::route('/{record}/edit'),
+        ];
+    }
+}

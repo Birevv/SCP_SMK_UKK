@@ -61,10 +61,17 @@ class CreatePklJournal extends CreateRecord
         }
 
         $classroom = $student->classroom;
+        $activePlacement = $student->activePklPlacement()->with('dudi')->first();
+
         $data['student_id'] = $student->id;
         $data['classroom_id'] = $classroom?->id ?? $student->classroom_id;
         $data['academic_year_id'] = AcademicYear::getActiveId();
         $data['academic_event_id'] = $event?->id;
+        $data['pkl_placement_id'] = $activePlacement?->id;
+        $data['dudi_id'] = $activePlacement?->dudi_id;
+        if ($activePlacement?->dudi) {
+            $data['workplace_name'] = $activePlacement->dudi->name;
+        }
         $data['submitted_at'] = Carbon::now('Asia/Jakarta');
 
         return $data;

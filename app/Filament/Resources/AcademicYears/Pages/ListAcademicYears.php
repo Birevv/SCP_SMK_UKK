@@ -9,6 +9,7 @@ use App\Models\AcademicYear;
 use App\Models\User;
 use App\Services\AcademicCalendarService;
 use App\Services\KaldikImportService;
+use App\Services\PklService;
 use Carbon\Carbon;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
@@ -18,6 +19,7 @@ use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\Grid;
 use Illuminate\Support\Facades\Auth;
+use Livewire\Attributes\Url;
 use Livewire\WithFileUploads;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -31,14 +33,17 @@ class ListAcademicYears extends ListRecords
 
     public string $currentViewTab = 'calendar'; // 'calendar' or 'years'
 
-    // Filter & State Kalender
+    // Filter & State Kalender (dipertahankan di URL agar tidak hilang saat refresh)
+    #[Url(as: 'year_id', history: false)]
     public ?int $selectedYearId = null;
 
     public ?string $selectedGrade = null; // null (Semua), 'X', 'XI', 'XII'
 
-    public int $currentMonth = 1;
+    #[Url(as: 'month', history: false)]
+    public int $currentMonth = 0;
 
-    public int $currentYear = 2026;
+    #[Url(as: 'year', history: false)]
+    public int $currentYear = 0;
 
     public string $searchQuery = '';
 
@@ -124,23 +129,48 @@ class ListAcademicYears extends ListRecords
         parent::mount();
 
         $activeYear = AcademicYear::getActive() ?? AcademicYear::first();
-        $this->selectedYearId = $activeYear?->id;
+
+        // Pertahankan selectedYearId dari URL/session jika valid agar hasil import tidak hilang setelah refresh
+        $resolvedYear = null;
+        if ($this->selectedYearId !== null) {
+            $resolvedYear = AcademicYear::find($this->selectedYearId);
+        }
+
+        if (! $resolvedYear && session()->has('kaldik_selected_year_id')) {
+            $resolvedYear = AcademicYear::find(session('kaldik_selected_year_id'));
+        }
+
+        $resolvedYear ??= $activeYear;
+        $this->selectedYearId = $resolvedYear?->id;
 
         $now = Carbon::now();
-        $this->currentMonth = $now->month;
-        $this->currentYear = $now->year;
         $this->syncYear = $now->year;
 
-        // Jika sekarang di luar rentang tanggal tahun ajaran aktif, sesuaikan ke start_date
-        if ($activeYear && $activeYear->start_date) {
-            if ($now->lt($activeYear->start_date) || ($activeYear->end_date && $now->gt($activeYear->end_date))) {
-                $this->currentMonth = $activeYear->start_date->month;
-                $this->currentYear = $activeYear->start_date->year;
+        $hasValidMonth = $this->currentMonth >= 1 && $this->currentMonth <= 12;
+        $hasValidYear = $this->currentYear >= 2000 && $this->currentYear <= 2100;
+
+        if (! $hasValidMonth || ! $hasValidYear) {
+            $this->currentMonth = $now->month;
+            $this->currentYear = $now->year;
+
+            // Jika sekarang di luar rentang tanggal tahun ajaran terpilih, sesuaikan ke start_date
+            if ($resolvedYear && $resolvedYear->start_date) {
+                if ($now->lt($resolvedYear->start_date) || ($resolvedYear->end_date && $now->gt($resolvedYear->end_date))) {
+                    $this->currentMonth = $resolvedYear->start_date->month;
+                    $this->currentYear = $resolvedYear->start_date->year;
+                }
             }
         }
 
         if (! $this->canManage()) {
             $this->currentViewTab = 'calendar';
+        }
+
+        // Jika pengguna adalah Siswa dan filter tingkat belum dipilih, otomatis fokus ke tingkat kelas siswa
+        /** @var User|null $authUser */
+        $authUser = Auth::user();
+        if ($authUser && ($authUser->hasRole('Siswa') || $authUser->role?->name === 'Siswa') && $this->selectedGrade === null) {
+            $this->selectedGrade = app(PklService::class)->getStudentGrade($authUser);
         }
     }
 
@@ -212,6 +242,10 @@ class ListAcademicYears extends ListRecords
 
     public function updatedSelectedYearId($value): void
     {
+        if (is_numeric($value) && (int) $value > 0) {
+            session(['kaldik_selected_year_id' => (int) $value]);
+        }
+
         $year = AcademicYear::find($value);
         if ($year && $year->start_date) {
             $currentDate = Carbon::create($this->currentYear, $this->currentMonth, 1);
@@ -736,17 +770,32 @@ class ListAcademicYears extends ListRecords
                 ->body("Berhasil mengimpor {$result['total_events']} agenda ({$result['created_count']} baru, {$result['updated_count']} diperbarui) ke Tahun Ajaran {$affectedStr}.")
                 ->send();
 
-            // Refresh tampilan & aktifkan semester yang relevan jika ada
+            // Refresh tampilan & pertahankan tahun ajaran hasil import agar tidak hilang saat halaman direfresh
             $importedYear = null;
             if (is_numeric($this->targetKaldikYearId) && (int) $this->targetKaldikYearId > 0) {
                 $importedYear = AcademicYear::find($this->targetKaldikYearId);
+            } elseif (! empty($result['academic_year_ids_affected'])) {
+                $affectedIds = $result['academic_year_ids_affected'];
+                // Prioritaskan tahun ajaran yang aktif jika termasuk dalam hasil import
+                $importedYear = AcademicYear::whereIn('id', $affectedIds)
+                    ->orderByDesc('is_active')
+                    ->first();
             } else {
                 $importedYear = AcademicYear::whereIn('name', $result['academic_years_affected'])->first();
             }
 
             if ($importedYear) {
                 $this->selectedYearId = $importedYear->id;
-                if ($importedYear->start_date) {
+                session(['kaldik_selected_year_id' => $importedYear->id]);
+
+                $firstEvent = AcademicEvent::where('academic_year_id', $importedYear->id)
+                    ->orderBy('start_date')
+                    ->first();
+
+                if ($firstEvent && $firstEvent->start_date) {
+                    $this->currentMonth = $firstEvent->start_date->month;
+                    $this->currentYear = $firstEvent->start_date->year;
+                } elseif ($importedYear->start_date) {
                     $this->currentMonth = $importedYear->start_date->month;
                     $this->currentYear = $importedYear->start_date->year;
                 }
@@ -839,12 +888,14 @@ class ListAcademicYears extends ListRecords
         $startOfMonth = Carbon::create($this->currentYear, $this->currentMonth, 1)->startOfMonth();
         $endOfMonth = $startOfMonth->copy()->endOfMonth();
 
+        $pklService = app(PklService::class);
         $events = AcademicEvent::query()
             ->where('start_date', '<=', $endOfMonth->toDateString())
             ->where('end_date', '>=', $startOfMonth->toDateString())
             ->when($this->selectedYearId, fn ($q) => $q->where('academic_year_id', $this->selectedYearId))
             ->when($this->selectedGrade, fn ($q) => $q->where(fn ($sub) => $sub->whereNull('target_grades')->orWhereJsonContains('target_grades', $this->selectedGrade)))
-            ->get();
+            ->get()
+            ->reject(fn (AcademicEvent $ev) => $pklService->isPostPklExamExemptedForGrade($ev, $this->selectedGrade));
 
         $counts = [];
         foreach (AcademicEventCategory::cases() as $cat) {
@@ -910,12 +961,15 @@ class ListAcademicYears extends ListRecords
             });
         }
 
+        $pklService = app(PklService::class);
         $allEvents = $eventsQuery
             ->orderByRaw('CASE WHEN start_date != end_date THEN 0 ELSE 1 END')
             ->orderBy('start_date')
             ->orderBy('end_date', 'desc')
             ->orderBy('id')
-            ->get();
+            ->get()
+            ->reject(fn (AcademicEvent $ev) => $pklService->isPostPklExamExemptedForGrade($ev, $this->selectedGrade))
+            ->values();
 
         $weeks = [];
         $today = Carbon::today();
@@ -993,7 +1047,12 @@ class ListAcademicYears extends ListRecords
                 $q->where(fn ($sub) => $sub->where('title', 'like', $search)->orWhere('description', 'like', $search));
             });
 
-        return $query->orderBy('start_date')->get();
+        $pklService = app(PklService::class);
+
+        return $query->orderBy('start_date')
+            ->get()
+            ->reject(fn (AcademicEvent $ev) => $pklService->isPostPklExamExemptedForGrade($ev, $this->selectedGrade))
+            ->values();
     }
 
     protected function getHeaderActions(): array

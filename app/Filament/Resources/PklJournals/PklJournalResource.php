@@ -25,7 +25,9 @@ class PklJournalResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-briefcase';
 
-    protected static UnitEnum|string|null $navigationGroup = 'Manajemen Akademik';
+    protected static UnitEnum|string|null $navigationGroup = 'Manajemen PKL';
+
+    protected static ?int $navigationSort = 3;
 
     protected static ?string $modelLabel = 'Jurnal PKL';
 
@@ -43,8 +45,12 @@ class PklJournalResource extends Resource
             return false;
         }
 
-        if ($user->hasAnyRole(['Super Admin', 'Waka Kurikulum', 'Wali Kelas'])
-            || in_array($user->role?->name, ['Super Admin', 'Waka Kurikulum', 'Wali Kelas'], true)) {
+        if ($user->hasAnyRole(['Super Admin', 'Waka Kurikulum', 'Wali Kelas', 'Pembimbing Industri'])
+            || in_array($user->role?->name, ['Super Admin', 'Waka Kurikulum', 'Wali Kelas', 'Pembimbing Industri'], true)) {
+            return true;
+        }
+
+        if ($user->isPklSupervisor()) {
             return true;
         }
 
@@ -62,6 +68,8 @@ class PklJournalResource extends Resource
             'classroom.classLevel',
             'classroom.major',
             'academicEvent',
+            'dudi',
+            'placement.supervisorTeacher',
         ]);
 
         /** @var User|null $user */
@@ -78,15 +86,52 @@ class PklJournalResource extends Resource
             return $query;
         }
 
-        if ($user->hasRole('Wali Kelas') || $user->role?->name === 'Wali Kelas') {
-            $classroomIds = $user->classrooms()->pluck('classrooms.id')->toArray();
-            if ($user->classroom_id) {
-                $classroomIds[] = $user->classroom_id;
+        if ($user->isIndustryMentor()) {
+            $dudiIds = $user->managedDudis()->pluck('id')->all();
+            if (empty($dudiIds)) {
+                return $query->whereRaw('1 = 0');
             }
 
-            return ! empty($classroomIds)
-                ? $query->whereIn('classroom_id', array_unique($classroomIds))
-                : $query->whereRaw('1 = 0');
+            return $query->where(function (Builder $q) use ($dudiIds) {
+                $q->whereIn('dudi_id', $dudiIds)
+                    ->orWhereHas('student.pklPlacements', fn (Builder $sub) => $sub->whereIn('dudi_id', $dudiIds));
+            });
+        }
+
+        $isWaliKelas = $user->hasRole('Wali Kelas') || $user->role?->name === 'Wali Kelas';
+        $isSupervisor = $user->isPklSupervisor();
+
+        if ($isWaliKelas || $isSupervisor) {
+            $classroomIds = [];
+            if ($isWaliKelas) {
+                $classroomIds = $user->classrooms()->pluck('classrooms.id')->toArray();
+                if ($user->classroom_id) {
+                    $classroomIds[] = $user->classroom_id;
+                }
+                $classroomIds = array_unique($classroomIds);
+            }
+
+            $supervisedStudentIds = $isSupervisor
+                ? $user->supervisedPklPlacements()
+                    ->where('status', '!=', 'Dibatalkan')
+                    ->pluck('student_id')
+                    ->unique()
+                    ->all()
+                : [];
+
+            if (empty($classroomIds) && empty($supervisedStudentIds)) {
+                return $query->whereRaw('1 = 0');
+            }
+
+            return $query->where(function (Builder $q) use ($classroomIds, $supervisedStudentIds) {
+                if (! empty($classroomIds)) {
+                    $q->whereIn('classroom_id', $classroomIds);
+                }
+                if (! empty($supervisedStudentIds)) {
+                    $method = empty($classroomIds) ? 'whereIn' : 'orWhereIn';
+                    $q->{$method}('student_id', $supervisedStudentIds);
+                }
+            });
         }
 
         return $query->where('student_id', $user->id);

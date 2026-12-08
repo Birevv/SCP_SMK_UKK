@@ -35,22 +35,231 @@ class PklService
         $targetDate = ($date ? $date->copy() : Carbon::today('Asia/Jakarta'))->startOfDay();
         $resolvedYearId = $academicYearId ?? AcademicYear::getActiveId();
 
-        $query = AcademicEvent::query()
+        // 1. Cek event PKL langsung yang rentang start_date..end_date-nya mencakup tanggal target
+        $directEvent = AcademicEvent::query()
             ->where('category', AcademicEventCategory::PKL->value)
             ->forDateRange($targetDate, $targetDate)
             ->where(function ($q) use ($grade) {
                 $q->whereNull('target_grades')
                     ->orWhereJsonContains('target_grades', $grade);
-            });
+            })
+            ->when($resolvedYearId, function ($query) use ($resolvedYearId) {
+                $query->where(function ($q) use ($resolvedYearId) {
+                    $q->where('academic_year_id', $resolvedYearId)
+                        ->orWhereNull('academic_year_id');
+                });
+            })
+            ->orderByRaw('CASE WHEN start_date < end_date THEN 0 ELSE 1 END')
+            ->orderByDesc('id')
+            ->first();
 
-        if ($resolvedYearId) {
-            $query->where(function ($q) use ($resolvedYearId) {
-                $q->where('academic_year_id', $resolvedYearId)
+        // Jika ditemukan event multi-hari (rentang penuh), langsung kembalikan
+        if ($directEvent && $directEvent->start_date && $directEvent->end_date && $directEvent->start_date->lt($directEvent->end_date)) {
+            return $directEvent;
+        }
+
+        // 2. Cek rentang hasil pasangan milestone PKL (Pelepasan/Penerjunan <= tanggal <= Penyerahan/Penarikan)
+        // Mencakup kasus lintas semester (misal Pelepasan di Ganjil, Penyerahan/Penarikan di Genap)
+        $pairedEvent = $this->resolvePairedPklMilestoneEvent($grade, $targetDate, $academicYearId);
+        if ($pairedEvent) {
+            return $pairedEvent;
+        }
+
+        // 3. Fallback ke event PKL tunggal pada tanggal tersebut (jika memang hanya ada 1 hari tanpa pasangan)
+        return $directEvent;
+    }
+
+    /**
+     * Memasangkan event milestone Pelepasan/Penerjunan PKL dengan Penyerahan/Penarikan PKL
+     * sehingga seluruh hari di antara kedua tanggal tersebut terdeteksi sebagai rentang aktif PKL.
+     */
+    public function resolvePairedPklMilestoneEvent(string $grade, Carbon $targetDate, ?int $academicYearId = null): ?AcademicEvent
+    {
+        $ranges = $this->getPairedPklRangesForGrade($grade, $academicYearId);
+
+        foreach ($ranges as $range) {
+            if ($targetDate->between($range['start_date'], $range['end_date'])) {
+                /** @var AcademicEvent $baseEvent */
+                $baseEvent = clone $range['start_event'];
+                $baseEvent->setAttribute('start_date', $range['start_date']->toDateString());
+                $baseEvent->setAttribute('end_date', $range['end_date']->toDateString());
+
+                return $baseEvent;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Mengembalikan daftar rentang pasangan milestone PKL (pelepasan/penerjunan -> penyerahan/penarikan)
+     * untuk tingkat kelas tertentu (atau semua tingkat jika $grade null).
+     *
+     * @return array<int, array{start_date: Carbon, end_date: Carbon, start_event: AcademicEvent, end_event: AcademicEvent}>
+     */
+    public function getPairedPklRangesForGrade(?string $grade = null, ?int $academicYearId = null): array
+    {
+        $query = AcademicEvent::query()
+            ->where('category', AcademicEventCategory::PKL->value)
+            ->orderBy('start_date')
+            ->orderBy('id');
+
+        if ($grade !== null) {
+            $query->where(function ($q) use ($grade) {
+                $q->whereNull('target_grades')
+                    ->orWhereJsonContains('target_grades', $grade);
+            });
+        }
+
+        if ($academicYearId !== null) {
+            $query->where(function ($q) use ($academicYearId) {
+                $q->where('academic_year_id', $academicYearId)
                     ->orWhereNull('academic_year_id');
             });
         }
 
-        return $query->orderByDesc('id')->first();
+        $events = $query->get();
+        if ($events->count() < 2) {
+            return [];
+        }
+
+        $startKeywords = '/\b(pelepasan|penerjunan|pengantaran|keberangkatan|mulai|awal)\b/i';
+        $endKeywords = '/\b(penyerahan|penarikan|pemulangan|selesai|akhir|berakhir)\b/i';
+
+        $startEvents = $events->filter(fn (AcademicEvent $ev) => preg_match($startKeywords, (string) $ev->title) === 1)->values();
+        $endEvents = $events->filter(fn (AcademicEvent $ev) => preg_match($endKeywords, (string) $ev->title) === 1)->values();
+
+        // Fallback jika tidak ada kata 'pelepasan/penerjunan' tetapi ada 'penyerahan' lalu 'penarikan'
+        if ($startEvents->isEmpty() && $endEvents->count() >= 2) {
+            $startEvents = $events->filter(fn (AcademicEvent $ev) => preg_match('/\bpenyerahan\b/i', (string) $ev->title) === 1)->values();
+            $endEvents = $events->filter(fn (AcademicEvent $ev) => preg_match('/\b(penarikan|pemulangan|selesai|akhir|berakhir)\b/i', (string) $ev->title) === 1)->values();
+        }
+
+        $ranges = [];
+        $usedEndIds = [];
+
+        foreach ($startEvents as $startEv) {
+            if (! $startEv->start_date) {
+                continue;
+            }
+
+            $matchedEnd = null;
+            foreach ($endEvents as $endEv) {
+                if ($endEv->id === $startEv->id || in_array($endEv->id, $usedEndIds, true) || ! $endEv->end_date) {
+                    continue;
+                }
+
+                if ($endEv->end_date->lt($startEv->start_date)) {
+                    continue;
+                }
+
+                // Rentang wajar satu periode PKL maksimal 366 hari
+                if ($startEv->start_date->diffInDays($endEv->end_date) > 366) {
+                    continue;
+                }
+
+                // Pastikan tingkat kelas kompatibel (salah satu null atau beririsan)
+                if (! $this->gradesCompatible($startEv->target_grades, $endEv->target_grades)) {
+                    continue;
+                }
+
+                $matchedEnd = $endEv;
+                break;
+            }
+
+            if ($matchedEnd) {
+                $usedEndIds[] = $matchedEnd->id;
+                $ranges[] = [
+                    'start_date' => $startEv->start_date->copy()->startOfDay(),
+                    'end_date' => $matchedEnd->end_date->copy()->startOfDay(),
+                    'start_event' => $startEv,
+                    'end_event' => $matchedEnd,
+                ];
+            }
+        }
+
+        return $ranges;
+    }
+
+    protected function gradesCompatible(?array $gradesA, ?array $gradesB): bool
+    {
+        if (empty($gradesA) || empty($gradesB)) {
+            return true;
+        }
+
+        return count(array_intersect($gradesA, $gradesB)) > 0;
+    }
+
+    /**
+     * Mengembalikan tanggal mulai (Penerjunan/Pelepasan) PKL paling awal untuk tingkat kelas tertentu
+     * dalam rentang tahun ajaran terkait, digunakan untuk mengecualikan PSTS/PSAS kelas XII pasca PKL.
+     */
+    public function getPklStartDateForGrade(string $grade, ?Carbon $referenceDate = null): ?Carbon
+    {
+        $events = AcademicEvent::query()
+            ->where('category', AcademicEventCategory::PKL->value)
+            ->where(function ($q) use ($grade) {
+                $q->whereNull('target_grades')
+                    ->orWhereJsonContains('target_grades', $grade);
+            })
+            ->orderBy('start_date')
+            ->get(['id', 'title', 'start_date', 'end_date', 'target_grades']);
+
+        if ($events->isEmpty()) {
+            return null;
+        }
+
+        $startKeywords = '/\b(penerjunan|pelepasan|pengantaran|keberangkatan|mulai|awal|pelaksanaan)\b/i';
+
+        // Cari tanggal mulai PKL yang paling relevan (<= referenceDate dalam rentang 1 tahun ajaran)
+        $candidates = $events->filter(function (AcademicEvent $ev) use ($startKeywords, $referenceDate) {
+            if (! $ev->start_date) {
+                return false;
+            }
+
+            $isStartOrRange = preg_match($startKeywords, (string) $ev->title) === 1
+                || ($ev->end_date && $ev->start_date->lt($ev->end_date));
+
+            if (! $isStartOrRange) {
+                return false;
+            }
+
+            if ($referenceDate) {
+                return $ev->start_date->lte($referenceDate)
+                    && $ev->start_date->diffInDays($referenceDate) <= 366;
+            }
+
+            return true;
+        });
+
+        $matched = $candidates->sortBy('start_date')->first();
+
+        return $matched?->start_date?->copy()->startOfDay();
+    }
+
+    /**
+     * Mengecek apakah agenda PSTS/PSAS seharusnya disembunyikan untuk siswa kelas XII
+     * karena jatuh pada/setelah tanggal penerjunan PKL (kelas XII fokus PKL).
+     */
+    public function isPostPklExamExemptedForGrade(AcademicEvent $event, ?string $grade): bool
+    {
+        if ($grade !== 'XII' || ! $event->start_date) {
+            return false;
+        }
+
+        $title = (string) $event->title;
+        if (preg_match('/\b(psts|psas)\b/i', $title) !== 1) {
+            return false;
+        }
+
+        // Jika judul secara eksplisit menyebut Kelas XII, tetap tampilkan
+        if (preg_match('/\b(?:kelas|kls)\.?\s*xii\b/i', $title) === 1) {
+            return false;
+        }
+
+        $pklStartDate = $this->getPklStartDateForGrade('XII', $event->start_date->copy()->startOfDay());
+
+        return $pklStartDate !== null && $event->start_date->copy()->startOfDay()->gte($pklStartDate);
     }
 
     public function isStudentInPklPeriod(User $student, ?Carbon $date = null): bool
@@ -281,10 +490,12 @@ class PklService
             ->whereBetween('date', [$activeEvent->start_date->toDateString(), $activeEvent->end_date->toDateString()])
             ->count();
 
-        $lastWorkplace = PklJournal::where('student_id', $student->id)
-            ->whereNotNull('workplace_name')
-            ->latest('date')
-            ->value('workplace_name');
+        $activePlacement = $student->activePklPlacement()->with('dudi')->first();
+        $lastWorkplace = $activePlacement?->dudi?->name
+            ?? PklJournal::where('student_id', $student->id)
+                ->whereNotNull('workplace_name')
+                ->latest('date')
+                ->value('workplace_name');
 
         return [
             'is_active' => true,

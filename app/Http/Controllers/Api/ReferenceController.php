@@ -8,6 +8,7 @@ use App\Models\AcademicEvent;
 use App\Models\Classroom;
 use App\Models\Room;
 use App\Models\Subject;
+use App\Services\PklService;
 use App\Traits\ApiResponser;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -44,6 +45,12 @@ class ReferenceController extends Controller
         $year = (int) $request->query('year', now()->year);
         $grade = $request->query('grade');
 
+        $pklService = app(PklService::class);
+        $user = $request->user();
+        if (! $grade && $user && ($user->hasRole('Siswa') || $user->role?->name === 'Siswa')) {
+            $grade = $pklService->getStudentGrade($user);
+        }
+
         $start = Carbon::create($year, $month, 1)->startOfMonth();
         $end = $start->copy()->endOfMonth();
 
@@ -57,7 +64,11 @@ class ReferenceController extends Controller
             });
         }
 
-        $events = $query->orderBy('start_date')->get()->map(function (AcademicEvent $e) {
+        $events = $query->orderBy('start_date')
+            ->get()
+            ->reject(fn (AcademicEvent $e) => $pklService->isPostPklExamExemptedForGrade($e, $grade))
+            ->values()
+            ->map(function (AcademicEvent $e) {
             return [
                 'id' => $e->id,
                 'title' => $e->title,

@@ -1,0 +1,186 @@
+<?php
+
+namespace App\Filament\Resources\Dudis;
+
+use App\Filament\Resources\Dudis\Pages\CreateDudi;
+use App\Filament\Resources\Dudis\Pages\EditDudi;
+use App\Filament\Resources\Dudis\Pages\ListDudis;
+use App\Models\Dudi;
+use App\Models\User;
+use App\Services\DudiAccountService;
+use BackedEnum;
+use Filament\Actions\Action;
+use Filament\Actions\BulkActionGroup;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\DeleteBulkAction;
+use Filament\Actions\EditAction;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
+use Filament\Notifications\Notification;
+use Filament\Resources\Resource;
+use Filament\Schemas\Schema;
+use Filament\Tables\Columns\IconColumn;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\TernaryFilter;
+use Filament\Tables\Table;
+use Illuminate\Support\Facades\Auth;
+use UnitEnum;
+
+class DudiResource extends Resource
+{
+    protected static ?string $model = Dudi::class;
+
+    protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-building-office-2';
+
+    protected static UnitEnum|string|null $navigationGroup = 'Manajemen PKL';
+
+    protected static ?int $navigationSort = 1;
+
+    protected static ?string $modelLabel = 'DUDI / Industri';
+
+    protected static ?string $pluralModelLabel = 'Data DUDI / Industri';
+
+    protected static ?string $navigationLabel = 'Data DUDI / Industri';
+
+    public static function shouldRegisterNavigation(): bool
+    {
+        /** @var User|null $user */
+        $user = Auth::user();
+        if (! $user) {
+            return false;
+        }
+
+        return $user->hasAnyRole(['Super Admin', 'Waka Kurikulum'])
+            || in_array($user->role?->name, ['Super Admin', 'Waka Kurikulum'], true);
+    }
+
+    public static function form(Schema $schema): Schema
+    {
+        return $schema
+            ->components([
+                TextInput::make('code')
+                    ->label('Kode DUDI / PT (Opsional)')
+                    ->placeholder('Contoh: PT-TN01')
+                    ->maxLength(50)
+                    ->unique(ignoreRecord: true)
+                    ->helperText('Jika diisi, username akun Pembimbing Industri akan diambil dari kode ini.'),
+
+                TextInput::make('name')
+                    ->label('Nama Instansi / DUDI')
+                    ->placeholder('Contoh: PT Teknologi Nusantara')
+                    ->required()
+                    ->maxLength(150)
+                    ->unique(ignoreRecord: true)
+                    ->helperText('Perubahan nama DUDI di sini otomatis tersinkron ke seluruh jurnal & penempatan PKL.'),
+
+                TextInput::make('contact_person')
+                    ->label('Nama Pembimbing Lapangan / PIC')
+                    ->placeholder('Contoh: Budi Santoso')
+                    ->maxLength(120),
+
+                TextInput::make('phone')
+                    ->label('Nomor Telepon / WhatsApp')
+                    ->tel()
+                    ->maxLength(30),
+
+                Textarea::make('address')
+                    ->label('Alamat Lengkap DUDI')
+                    ->rows(3)
+                    ->columnSpanFull(),
+
+                Toggle::make('is_active')
+                    ->label('Status DUDI Aktif')
+                    ->default(true),
+
+                Toggle::make('auto_create_account')
+                    ->label('Auto-Generate Akun Pembimbing Industri')
+                    ->helperText('Otomatis membuat akun login Pembimbing Industri (username dari kode/nama PT, password default: password).')
+                    ->default(true)
+                    ->dehydrated(false)
+                    ->visibleOn('create'),
+            ]);
+    }
+
+    public static function table(Table $table): Table
+    {
+        return $table
+            ->defaultSort('name')
+            ->columns([
+                TextColumn::make('code')
+                    ->label('Kode')
+                    ->badge()
+                    ->color('gray')
+                    ->placeholder('-')
+                    ->searchable()
+                    ->sortable(),
+
+                TextColumn::make('name')
+                    ->label('Nama DUDI / Industri')
+                    ->searchable()
+                    ->sortable()
+                    ->weight('semibold'),
+
+                TextColumn::make('contact_person')
+                    ->label('Pembimbing Lapangan')
+                    ->placeholder('-')
+                    ->searchable(),
+
+                TextColumn::make('industryMentor.username')
+                    ->label('Akun Industri (Username)')
+                    ->badge()
+                    ->color(fn ($state) => $state ? 'success' : 'warning')
+                    ->formatStateUsing(fn ($state) => $state ?: 'Belum Ada Akun')
+                    ->searchable(),
+
+                TextColumn::make('placements_count')
+                    ->label('Siswa PKL')
+                    ->counts('placements')
+                    ->badge()
+                    ->color('info')
+                    ->sortable(),
+
+                IconColumn::make('is_active')
+                    ->label('Aktif')
+                    ->boolean(),
+            ])
+            ->filters([
+                TernaryFilter::make('is_active')
+                    ->label('Status Aktif'),
+            ])
+            ->recordActions([
+                Action::make('generate_account')
+                    ->label('Buat Akun')
+                    ->icon('heroicon-o-user-plus')
+                    ->color('success')
+                    ->visible(fn (Dudi $record): bool => empty($record->industry_mentor_user_id))
+                    ->requiresConfirmation()
+                    ->modalHeading('Auto-Generate Akun Pembimbing Industri')
+                    ->modalDescription(fn (Dudi $record): string => "Buat akun login Pembimbing Industri untuk {$record->name} dengan password default 'password'?")
+                    ->action(function (Dudi $record): void {
+                        $result = app(DudiAccountService::class)->ensureIndustryMentorAccount($record);
+                        Notification::make()
+                            ->success()
+                            ->title('Akun Pembimbing Industri Siap')
+                            ->body("Username: {$result['user']->username} | Password default: password")
+                            ->send();
+                    }),
+                EditAction::make(),
+                DeleteAction::make(),
+            ])
+            ->toolbarActions([
+                BulkActionGroup::make([
+                    DeleteBulkAction::make(),
+                ]),
+            ]);
+    }
+
+    public static function getPages(): array
+    {
+        return [
+            'index' => ListDudis::route('/'),
+            'create' => CreateDudi::route('/create'),
+            'edit' => EditDudi::route('/{record}/edit'),
+        ];
+    }
+}

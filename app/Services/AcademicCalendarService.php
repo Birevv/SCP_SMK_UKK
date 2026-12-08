@@ -210,6 +210,35 @@ class AcademicCalendarService
             }
         }
 
+        // Sertakan rentang pasangan milestone PKL (Pelepasan/Penerjunan -> Penyerahan/Penarikan)
+        // agar hari-hari di antara keduanya juga menonaktifkan KBM kelas PKL
+        $rangeStart = Carbon::parse($startDate)->startOfDay();
+        $rangeEnd = Carbon::parse($endDate)->startOfDay();
+        $pairedPklRanges = app(PklService::class)->getPairedPklRangesForGrade(null, $academicYearId);
+
+        foreach ($pairedPklRanges as $pklRange) {
+            $effectiveStart = $pklRange['start_date']->greaterThan($rangeStart) ? $pklRange['start_date'] : $rangeStart;
+            $effectiveEnd = $pklRange['end_date']->lessThan($rangeEnd) ? $pklRange['end_date'] : $rangeEnd;
+
+            if ($effectiveStart->gt($effectiveEnd)) {
+                continue;
+            }
+
+            $startEvent = $pklRange['start_event'];
+            $period = CarbonPeriod::create($effectiveStart, $effectiveEnd);
+            foreach ($period as $date) {
+                $dateKey = $date->toDateString();
+                $exclusions[$dateKey][] = [
+                    'title' => $startEvent->title,
+                    'is_holiday' => (bool) $startEvent->is_holiday,
+                    'disable_kbm' => (bool) $startEvent->disable_kbm,
+                    'requires_attendance' => (bool) $startEvent->requires_attendance,
+                    'target_grades' => $startEvent->target_grades,
+                    'category' => AcademicEventCategory::PKL->value,
+                ];
+            }
+        }
+
         return $exclusions;
     }
 
