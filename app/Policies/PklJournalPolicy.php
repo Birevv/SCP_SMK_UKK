@@ -32,7 +32,7 @@ class PklJournalPolicy
 
         if ($authUser->hasRole('Siswa') || $authUser->role?->name === 'Siswa') {
             return app(PklService::class)->isStudentInPklWindow($authUser)
-                || $authUser->pklJournals()->exists();
+                || $authUser->hasPklJournals();
         }
 
         return false;
@@ -50,7 +50,7 @@ class PklJournalPolicy
         }
 
         if ($authUser->isIndustryMentor()) {
-            $dudiIds = $authUser->managedDudis()->pluck('id')->all();
+            $dudiIds = $authUser->getManagedDudiIds();
             if (empty($dudiIds)) {
                 return false;
             }

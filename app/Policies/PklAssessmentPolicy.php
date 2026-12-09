@@ -43,7 +43,7 @@ class PklAssessmentPolicy
         }
 
         if ($authUser->hasRole('Siswa') || $authUser->role?->name === 'Siswa') {
-            return $authUser->pklPlacements()->exists();
+            return $authUser->hasPklPlacement();
         }
 
         return PermissionHelper::exists('ViewAny:PklAssessment')
@@ -63,7 +63,7 @@ class PklAssessmentPolicy
         $placement = $assessment->placement;
 
         if ($authUser->isIndustryMentor()) {
-            return $placement !== null && $authUser->managedDudis()->whereKey($placement->dudi_id)->exists();
+            return $placement !== null && in_array((int) $placement->dudi_id, $authUser->getManagedDudiIds(), true);
         }
 
         if ($authUser->isPklSupervisor()) {
@@ -107,7 +107,7 @@ class PklAssessmentPolicy
 
         if ($authUser->isIndustryMentor()) {
             return $assessment->placement !== null
-                && $authUser->managedDudis()->whereKey($assessment->placement->dudi_id)->exists();
+                && in_array((int) $assessment->placement->dudi_id, $authUser->getManagedDudiIds(), true);
         }
 
         if (PermissionHelper::exists('Update:PklAssessment')) {

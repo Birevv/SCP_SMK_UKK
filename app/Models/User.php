@@ -343,9 +343,98 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, HasName
         return $this->hasMany(PklPlacement::class, 'supervisor_teacher_id');
     }
 
+    public function pklMonitoringReports(): HasMany
+    {
+        return $this->hasMany(PklMonitoringReport::class, 'teacher_id');
+    }
+
+    /** @var array<int, bool> */
+    protected static array $pklSupervisorMemo = [];
+
+    /** @var array<int, array<int, int>> */
+    protected static array $managedDudiIdsMemo = [];
+
+    /** @var array<int, bool> */
+    protected static array $hasPklPlacementMemo = [];
+
+    /** @var array<int, bool> */
+    protected static array $hasPklJournalsMemo = [];
+
+    /** @var array<int, array<int, int>> */
+    protected static array $pivotClassroomIdsMemo = [];
+
+    public static function clearPklMemoCache(): void
+    {
+        static::$pklSupervisorMemo = [];
+        static::$managedDudiIdsMemo = [];
+        static::$hasPklPlacementMemo = [];
+        static::$hasPklJournalsMemo = [];
+        static::$pivotClassroomIdsMemo = [];
+    }
+
+    /**
+     * Mengembalikan daftar ID kelas dari tabel pivot user_class (di-memoize per request).
+     *
+     * @return array<int, int>
+     */
+    public function getPivotClassroomIds(): array
+    {
+        if ($this->relationLoaded('classrooms')) {
+            return $this->classrooms->pluck('id')->map(fn ($id) => (int) $id)->all();
+        }
+
+        if (! array_key_exists($this->id, static::$pivotClassroomIdsMemo)) {
+            static::$pivotClassroomIdsMemo[$this->id] = $this->classrooms()
+                ->pluck('classrooms.id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+        }
+
+        return static::$pivotClassroomIdsMemo[$this->id];
+    }
+
+    public function hasPklPlacement(): bool
+    {
+        if (! array_key_exists($this->id, static::$hasPklPlacementMemo)) {
+            static::$hasPklPlacementMemo[$this->id] = $this->pklPlacements()->exists();
+        }
+
+        return static::$hasPklPlacementMemo[$this->id];
+    }
+
+    public function hasPklJournals(): bool
+    {
+        if (! array_key_exists($this->id, static::$hasPklJournalsMemo)) {
+            static::$hasPklJournalsMemo[$this->id] = $this->pklJournals()->exists();
+        }
+
+        return static::$hasPklJournalsMemo[$this->id];
+    }
+
     public function managedDudis(): HasMany
     {
         return $this->hasMany(Dudi::class, 'industry_mentor_user_id');
+    }
+
+    /**
+     * Mengembalikan daftar ID DUDI yang dikelola Pembimbing Industri (di-memoize per request).
+     *
+     * @return array<int, int>
+     */
+    public function getManagedDudiIds(): array
+    {
+        if (! $this->isIndustryMentor()) {
+            return [];
+        }
+
+        if (! array_key_exists($this->id, static::$managedDudiIdsMemo)) {
+            static::$managedDudiIdsMemo[$this->id] = $this->managedDudis()
+                ->pluck('id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+        }
+
+        return static::$managedDudiIdsMemo[$this->id];
     }
 
     public function isIndustryMentor(): bool
@@ -355,6 +444,16 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, HasName
 
     public function isPklSupervisor(): bool
     {
-        return $this->supervisedPklPlacements()->where('status', '!=', 'Dibatalkan')->exists();
+        if ($this->isIndustryMentor() || $this->hasRole('Siswa') || $this->role?->name === 'Siswa') {
+            return false;
+        }
+
+        if (! array_key_exists($this->id, static::$pklSupervisorMemo)) {
+            static::$pklSupervisorMemo[$this->id] = $this->supervisedPklPlacements()
+                ->where('status', '!=', 'Dibatalkan')
+                ->exists();
+        }
+
+        return static::$pklSupervisorMemo[$this->id];
     }
 }

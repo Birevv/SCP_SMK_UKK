@@ -6,9 +6,14 @@
     $dudi = $placement?->dudi;
     $supervisor = $placement?->supervisorTeacher;
 
+    $pklService = app(\App\Services\PklService::class);
     $period = $placement
-        ? app(\App\Services\PklService::class)->resolvePklPeriodForPlacement($placement)
+        ? $pklService->resolvePklPeriodForPlacement($placement)
         : ['start_date' => null, 'end_date' => null];
+
+    $attendanceSummary = $placement
+        ? $pklService->resolveAttendanceSummaryForPlacement($placement, $period['start_date'], $period['end_date'], $student)
+        : null;
 
     $startLabel = $period['start_date']
         ? $period['start_date']->locale('id')->translatedFormat('d M Y')
@@ -199,6 +204,21 @@
                 <span class="raport-id-label">Nama Pembimbing</span>
                 <span class="raport-id-value">{{ $supervisor?->full_name ?? '-' }}</span>
             </div>
+
+            @if ($attendanceSummary)
+                <div class="raport-id-item" style="grid-column: 1 / -1; padding-top: 10px; border-top: 1px solid rgba(148, 163, 184, 0.25);">
+                    <span class="raport-id-label">Rekap Kehadiran PKL (Tersinkron Jurnal &amp; Surat Izin Disetujui)</span>
+                    <div class="raport-id-sub" style="margin-top: 4px;">
+                        <span class="raport-id-chip">Hadir: {{ $attendanceSummary['hadir'] }} hari</span>
+                        <span class="raport-id-chip">Sakit: {{ $attendanceSummary['sakit'] }} hari</span>
+                        <span class="raport-id-chip">Izin: {{ $attendanceSummary['izin'] }} hari</span>
+                        <span class="raport-id-chip">Tanpa Keterangan: {{ $attendanceSummary['alpa'] }} hari</span>
+                        @if (($attendanceSummary['pending_leaves'] ?? 0) > 0)
+                            <span class="raport-id-chip">{{ $attendanceSummary['pending_leaves'] }} surat izin menunggu persetujuan</span>
+                        @endif
+                    </div>
+                </div>
+            @endif
         </div>
     </div>
 @else

@@ -179,11 +179,11 @@ class PklPhase4ReportingSecurityTest extends TestCase
             'technical_score' => 80,
         ]);
 
-        // Nilai akhir & predikat dihitung otomatis
+        // Nilai akhir & predikat dihitung otomatis (4 tingkat kompetensi)
         $this->assertEquals(91.0, (float) $assessmentA->final_score);
-        $this->assertSame('A (Sangat Baik)', $assessmentA->predicate);
+        $this->assertSame('Sangat Kompeten', $assessmentA->predicate);
         $this->assertEquals(80.0, (float) $assessmentB->final_score);
-        $this->assertSame('B (Baik)', $assessmentB->predicate);
+        $this->assertSame('Kompeten', $assessmentB->predicate);
 
         // Pembimbing Industri A bisa lihat, ubah, dan cetak Raport A, tetapi dilarang akses Raport B
         $this->actingAs($mentorA);
@@ -195,7 +195,7 @@ class PklPhase4ReportingSecurityTest extends TestCase
         $this->get(route('pkl-assessments.print', $assessmentA))
             ->assertOk()
             ->assertSee($studentA->full_name)
-            ->assertSee('A (Sangat Baik)')
+            ->assertSee('Sangat Kompeten')
             ->assertSee('Sangat disiplin dan cepat beradaptasi.');
 
         $this->get(route('pkl-assessments.print', $assessmentB))->assertForbidden();
@@ -271,7 +271,7 @@ class PklPhase4ReportingSecurityTest extends TestCase
 
         $this->assertSame('Budi Santoso, S.T.', $assessment->instructor_name);
         $this->assertSame(91.0, (float) $assessment->final_score);
-        $this->assertSame('A (Sangat Baik)', $assessment->predicate);
+        $this->assertSame('Sangat Kompeten', $assessment->predicate);
 
         $this->get(route('pkl-assessments.print', $assessment))
             ->assertOk()

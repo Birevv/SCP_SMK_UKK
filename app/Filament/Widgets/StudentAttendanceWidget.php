@@ -68,7 +68,7 @@ class StudentAttendanceWidget extends Widget
         $config = SystemConfiguration::current();
         $activeCycle = $config->active_cycle;
 
-        $classroomIds = $user->classrooms()->pluck('classrooms.id')->toArray();
+        $classroomIds = $user->getPivotClassroomIds();
         if (empty($classroomIds) && $user->classroom_id) {
             $classroomIds = [$user->classroom_id];
         }

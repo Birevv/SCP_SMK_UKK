@@ -35,7 +35,7 @@ class PklPlacementResource extends Resource
 
     protected static UnitEnum|string|null $navigationGroup = 'Manajemen PKL';
 
-    protected static ?int $navigationSort = 2;
+    protected static ?int $navigationSort = 3;
 
     protected static ?string $modelLabel = 'Penempatan PKL';
 
@@ -80,7 +80,7 @@ class PklPlacementResource extends Resource
         }
 
         if ($user->isIndustryMentor()) {
-            $dudiIds = $user->managedDudis()->pluck('id')->all();
+            $dudiIds = $user->getManagedDudiIds();
 
             return ! empty($dudiIds)
                 ? $query->whereIn('dudi_id', $dudiIds)
@@ -216,7 +216,7 @@ class PklPlacementResource extends Resource
                         }
 
                         if ($user->isIndustryMentor()) {
-                            return $user->managedDudis()->count() > 1;
+                            return count($user->getManagedDudiIds()) > 1;
                         }
 
                         return true;
@@ -236,7 +236,7 @@ class PklPlacementResource extends Resource
                         }
 
                         if ($user->isIndustryMentor()) {
-                            $dudiIds = $user->managedDudis()->pluck('id')->all();
+                            $dudiIds = $user->getManagedDudiIds();
 
                             return ! empty($dudiIds)
                                 ? $query->whereIn('dudis.id', $dudiIds)->orderBy('name')
@@ -278,7 +278,7 @@ class PklPlacementResource extends Resource
                         }
 
                         if ($user->isIndustryMentor()) {
-                            $dudiIds = $user->managedDudis()->pluck('id')->all();
+                            $dudiIds = $user->getManagedDudiIds();
 
                             return ! empty($dudiIds)
                                 ? $query->whereHas(

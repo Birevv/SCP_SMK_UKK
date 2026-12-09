@@ -27,6 +27,14 @@ class PklPlacement extends Model
 
     protected static function booted(): void
     {
+        static::saved(function (): void {
+            User::clearPklMemoCache();
+        });
+
+        static::deleted(function (): void {
+            User::clearPklMemoCache();
+        });
+
         // Jika penempatan berubah DUDI, sinkronkan jurnal yang terhubung ke penempatan ini
         static::updated(function (PklPlacement $placement) {
             if ($placement->wasChanged('dudi_id') && $placement->dudi_id) {

@@ -60,7 +60,7 @@ class ListPklJournals extends ListRecords
         }
 
         if ($user->isIndustryMentor()) {
-            $dudiIds = $user->managedDudis()->pluck('id')->all();
+            $dudiIds = $user->getManagedDudiIds();
             $studentIds = PklPlacement::whereIn('dudi_id', $dudiIds)
                 ->where('status', '!=', 'Dibatalkan')
                 ->pluck('student_id')
@@ -84,7 +84,7 @@ class ListPklJournals extends ListRecords
 
             $classroomIds = [];
             if ($isWaliKelas) {
-                $classroomIds = $user->classrooms()->pluck('classrooms.id')->all();
+                $classroomIds = $user->getPivotClassroomIds();
                 if ($user->classroom_id) {
                     $classroomIds[] = $user->classroom_id;
                 }

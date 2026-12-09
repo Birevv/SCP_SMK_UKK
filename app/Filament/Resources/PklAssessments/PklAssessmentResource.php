@@ -41,7 +41,7 @@ class PklAssessmentResource extends Resource
 
     protected static UnitEnum|string|null $navigationGroup = 'Manajemen PKL';
 
-    protected static ?int $navigationSort = 5;
+    protected static ?int $navigationSort = 6;
 
     protected static ?string $modelLabel = 'Raport PKL';
 
@@ -74,7 +74,7 @@ class PklAssessmentResource extends Resource
 
         if (! $isAdmin) {
             if ($user->isIndustryMentor()) {
-                $dudiIds = $user->managedDudis()->pluck('id')->all();
+                $dudiIds = $user->getManagedDudiIds();
                 if (empty($dudiIds)) {
                     return null;
                 }
@@ -109,7 +109,7 @@ class PklAssessmentResource extends Resource
         }
 
         if ($user->hasRole('Siswa') || $user->role?->name === 'Siswa') {
-            return $user->pklPlacements()->exists();
+            return $user->hasPklPlacement();
         }
 
         return $user->can('ViewAny:PklAssessment');
@@ -136,7 +136,7 @@ class PklAssessmentResource extends Resource
         }
 
         if ($user->isIndustryMentor()) {
-            $dudiIds = $user->managedDudis()->pluck('id')->all();
+            $dudiIds = $user->getManagedDudiIds();
 
             return ! empty($dudiIds)
                 ? $query->whereHas('placement', fn (Builder $q) => $q->whereIn('dudi_id', $dudiIds))
@@ -168,11 +168,16 @@ class PklAssessmentResource extends Resource
                                 ->default(85)
                                 ->required()
                                 ->live(onBlur: true)
+                                ->helperText(fn (Get $get): string => 'Kategori: '.PklAssessment::resolvePredicate((float) ($get($objective['score_column']) ?? 0)))
                                 ->columnSpan(['default' => 12, 'md' => 3]),
 
                             Textarea::make($objective['description_column'])
                                 ->label($objective['title'])
-                                ->placeholder('Keterangan')
+                                ->placeholder(fn (Get $get): string => PklAssessment::resolveDefaultObjectiveDescription(
+                                    $objective['number'],
+                                    (float) ($get($objective['score_column']) ?? 0)
+                                ))
+                                ->helperText('Jika dikosongkan, cetak raport otomatis menggunakan deskripsi capaian sesuai rentang skor di atas.')
                                 ->rows(2)
                                 ->columnSpan(['default' => 12, 'md' => 9]),
                         ])
@@ -196,7 +201,7 @@ class PklAssessmentResource extends Resource
                                     ->where('status', '!=', 'Dibatalkan');
 
                                 if ($user && $user->isIndustryMentor()) {
-                                    $dudiIds = $user->managedDudis()->pluck('id')->all();
+                                    $dudiIds = $user->getManagedDudiIds();
                                     $query->whereIn('dudi_id', $dudiIds);
                                 }
 
@@ -246,7 +251,7 @@ class PklAssessmentResource extends Resource
                                 /** @var User|null $user */
                                 $user = Auth::user();
                                 if ($user && $user->isIndustryMentor()) {
-                                    $allowed = $user->managedDudis()->whereKey($placement->dudi_id)->exists();
+                                    $allowed = in_array((int) $placement->dudi_id, $user->getManagedDudiIds(), true);
                                     if (! $allowed) {
                                         $fail('Anda tidak memiliki izin menilai siswa dari DUDI lain.');
                                     }
@@ -272,6 +277,9 @@ class PklAssessmentResource extends Resource
                     ->icon('heroicon-o-clipboard-document-check')
                     ->description('Masukkan skor (0-100) dan keterangan capaian untuk setiap tujuan pembelajaran berdasarkan lembar observasi PKL peserta didik.')
                     ->schema([
+                        View::make('filament.resources.pkl-assessments.partials.score-range-guide')
+                            ->columnSpanFull(),
+
                         ...$objectiveComponents,
 
                         View::make('filament.resources.pkl-assessments.partials.score-summary-bar')
@@ -340,12 +348,7 @@ class PklAssessmentResource extends Resource
                 TextColumn::make('predicate')
                     ->label('Predikat')
                     ->badge()
-                    ->color(fn (?string $state): string => match (true) {
-                        str_starts_with((string) $state, 'A') => 'success',
-                        str_starts_with((string) $state, 'B') => 'info',
-                        str_starts_with((string) $state, 'C') => 'warning',
-                        default => 'danger',
-                    }),
+                    ->color(fn (?string $state): string => PklAssessment::resolveBadgeColor($state)),
 
                 TextColumn::make('assessed_at')
                     ->label('Tanggal Dinilai')
@@ -367,7 +370,7 @@ class PklAssessmentResource extends Resource
                         }
 
                         if ($user->isIndustryMentor()) {
-                            return $user->managedDudis()->count() > 1;
+                            return count($user->getManagedDudiIds()) > 1;
                         }
 
                         return true;
@@ -387,7 +390,7 @@ class PklAssessmentResource extends Resource
                         }
 
                         if ($user->isIndustryMentor()) {
-                            $dudiIds = $user->managedDudis()->pluck('id')->all();
+                            $dudiIds = $user->getManagedDudiIds();
 
                             return ! empty($dudiIds)
                                 ? $query->whereIn('dudis.id', $dudiIds)->orderBy('name')

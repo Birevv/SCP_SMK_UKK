@@ -51,7 +51,7 @@ class PklPlacementPolicy
         }
 
         if ($authUser->isIndustryMentor()) {
-            return $authUser->managedDudis()->whereKey($pklPlacement->dudi_id)->exists();
+            return in_array((int) $pklPlacement->dudi_id, $authUser->getManagedDudiIds(), true);
         }
 
         return $pklPlacement->supervisor_teacher_id === $authUser->id;

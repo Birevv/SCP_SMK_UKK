@@ -6,6 +6,7 @@ use App\Enums\AcademicEventCategory;
 use App\Models\AcademicEvent;
 use App\Models\AcademicYear;
 use App\Models\Classroom;
+use App\Models\LeaveRequest;
 use App\Models\PklJournal;
 use App\Models\PklPlacement;
 use App\Models\User;
@@ -14,6 +15,26 @@ use Illuminate\Database\Eloquent\Builder;
 
 class PklService
 {
+    /** @var array<string, array{start_date: ?Carbon, end_date: ?Carbon}> */
+    protected static array $periodMemo = [];
+
+    /** @var array<string, ?AcademicEvent> */
+    protected static array $activeEventMemo = [];
+
+    /** @var array<string, array<int, array{start_date: Carbon, end_date: Carbon, start_event: AcademicEvent, end_event: AcademicEvent}>> */
+    protected static array $pairedRangesMemo = [];
+
+    /** @var array<string, bool> */
+    protected static array $holidayMemo = [];
+
+    public static function clearMemoCache(): void
+    {
+        static::$periodMemo = [];
+        static::$activeEventMemo = [];
+        static::$pairedRangesMemo = [];
+        static::$holidayMemo = [];
+    }
+
     /**
      * Filter query AcademicEvent agar mencakup kategori PKL maupun event "PKL" yang tersimpan di kategori Kegiatan Siswa,
      * serta mendukung target_grades null maupun array kosong [].
@@ -60,14 +81,36 @@ class PklService
     {
         $grade = $placement?->student ? $this->getStudentGrade($placement->student) : null;
         $today = Carbon::today('Asia/Jakarta');
+        $cacheKey = implode('|', [
+            $grade ?? 'none',
+            $placement?->academic_year_id ?? 'active',
+            $today->toDateString(),
+            $placement?->start_date?->toDateString() ?? 'none',
+            $placement?->end_date?->toDateString() ?? 'none',
+        ]);
+
+        if (array_key_exists($cacheKey, static::$periodMemo)) {
+            $cached = static::$periodMemo[$cacheKey];
+
+            return [
+                'start_date' => $cached['start_date']?->copy(),
+                'end_date' => $cached['end_date']?->copy(),
+            ];
+        }
 
         // 1. Cek event PKL aktif hari ini (mencakup multi-hari & pasangan milestone)
         if ($grade) {
             $activeEvent = $this->getActivePklEventForGrade($grade, $today, $placement?->academic_year_id);
             if ($activeEvent?->start_date && $activeEvent?->end_date && $activeEvent->start_date->lt($activeEvent->end_date)) {
-                return [
+                $result = [
                     'start_date' => $activeEvent->start_date->copy(),
                     'end_date' => $activeEvent->end_date->copy(),
+                ];
+                static::$periodMemo[$cacheKey] = $result;
+
+                return [
+                    'start_date' => $result['start_date']->copy(),
+                    'end_date' => $result['end_date']->copy(),
                 ];
             }
         }
@@ -80,9 +123,15 @@ class PklService
             ->first();
 
         if ($multiDayEvent?->start_date && $multiDayEvent?->end_date) {
-            return [
+            $result = [
                 'start_date' => $multiDayEvent->start_date->copy(),
                 'end_date' => $multiDayEvent->end_date->copy(),
+            ];
+            static::$periodMemo[$cacheKey] = $result;
+
+            return [
+                'start_date' => $result['start_date']->copy(),
+                'end_date' => $result['end_date']->copy(),
             ];
         }
 
@@ -90,10 +139,15 @@ class PklService
         $pairedRanges = $this->getPairedPklRangesForGrade($grade);
         if (! empty($pairedRanges)) {
             $latestRange = end($pairedRanges);
-
-            return [
+            $result = [
                 'start_date' => $latestRange['start_date']->copy(),
                 'end_date' => $latestRange['end_date']->copy(),
+            ];
+            static::$periodMemo[$cacheKey] = $result;
+
+            return [
+                'start_date' => $result['start_date']->copy(),
+                'end_date' => $result['end_date']->copy(),
             ];
         }
 
@@ -103,26 +157,274 @@ class PklService
             ->get();
 
         if ($calendarEvents->isNotEmpty()) {
-            return [
+            $result = [
                 'start_date' => $calendarEvents->first()->start_date?->copy(),
                 'end_date' => $calendarEvents->last()->end_date?->copy(),
+            ];
+            static::$periodMemo[$cacheKey] = $result;
+
+            return [
+                'start_date' => $result['start_date']?->copy(),
+                'end_date' => $result['end_date']?->copy(),
             ];
         }
 
         // 5. Fallback ke tanggal penempatan jika Kalender Akademik belum memiliki event PKL
-        return [
+        $result = [
             'start_date' => $placement?->start_date?->copy(),
             'end_date' => $placement?->end_date?->copy(),
+        ];
+        static::$periodMemo[$cacheKey] = $result;
+
+        return [
+            'start_date' => $result['start_date']?->copy(),
+            'end_date' => $result['end_date']?->copy(),
         ];
     }
 
     /**
-     * Menentukan status jurnal harian siswa PKL pada tanggal tertentu berdasarkan Jurnal PKL dan Kalender Akademik.
+     * Mengecek apakah siswa memiliki pengajuan izin (LeaveRequest) berstatus Approved pada tanggal tertentu.
+     * Mengembalikan 'Sakit' atau 'Izin' jika ada, atau null jika tidak ada.
+     */
+    public function getApprovedLeaveStatusForDate(User $student, Carbon $date): ?string
+    {
+        $dateStr = $date->toDateString();
+
+        $leave = LeaveRequest::query()
+            ->where('student_id', $student->id)
+            ->where('status', 'Approved')
+            ->whereDate('start_date', '<=', $dateStr)
+            ->whereDate('end_date', '>=', $dateStr)
+            ->latest('id')
+            ->first();
+
+        if (! $leave) {
+            return null;
+        }
+
+        return LeaveRequest::normalizeReasonType($leave->reason_type) === 'Sakit'
+            ? 'Sakit'
+            : 'Izin';
+    }
+
+    /**
+     * Menghitung rekapitulasi kehadiran siswa PKL secara terpusat dengan menggabungkan
+     * Jurnal Siswa PKL dan pengajuan Surat Izin / Sakit (LeaveRequest) berstatus Approved,
+     * bebas penghitungan ganda (deduplikasi per tanggal).
+     *
+     * Saat $strictDateRange = false (mode Raport PKL), seluruh jurnal yang terhubung ke penempatan
+     * serta izin Approved pada tanggal event PKL aktif ikut tersinkron otomatis.
+     *
+     * @return array{hadir: int, sakit: int, izin: int, alpa: int, pending_leaves: int, total: int, journal_count: int, leave_synced_days: int}
+     */
+    public function resolveAttendanceSummaryForPlacement(
+        ?PklPlacement $placement,
+        ?Carbon $rangeStart = null,
+        ?Carbon $rangeEnd = null,
+        ?User $fallbackStudent = null,
+        bool $strictDateRange = false
+    ): array {
+        $student = $placement?->student ?? $fallbackStudent;
+        if (! $student) {
+            return [
+                'hadir' => 0,
+                'sakit' => 0,
+                'izin' => 0,
+                'alpa' => 0,
+                'pending_leaves' => 0,
+                'total' => 0,
+                'journal_count' => 0,
+                'leave_synced_days' => 0,
+            ];
+        }
+
+        if (! $rangeStart && ! $rangeEnd && $placement) {
+            $period = $this->resolvePklPeriodForPlacement($placement);
+            $rangeStart = $period['start_date'];
+            $rangeEnd = $period['end_date'];
+        }
+
+        $startBound = $rangeStart?->copy()->startOfDay();
+        $endBound = $rangeEnd?->copy()->startOfDay();
+        $grade = $this->getStudentGrade($student);
+
+        // 1. Ambil Jurnal Siswa PKL
+        if (! $strictDateRange && $placement) {
+            $journals = PklJournal::query()
+                ->where('student_id', $student->id)
+                ->where(function (Builder $q) use ($placement, $startBound, $endBound): void {
+                    $q->where('pkl_placement_id', $placement->id);
+
+                    if ($startBound && $endBound) {
+                        $q->orWhere(function (Builder $legacy) use ($startBound, $endBound): void {
+                            $legacy->whereNull('pkl_placement_id')
+                                ->whereBetween('date', [
+                                    $startBound->toDateString(),
+                                    $endBound->toDateString(),
+                                ]);
+                        });
+                    } else {
+                        $q->orWhereNull('pkl_placement_id');
+                    }
+                })
+                ->get(['date', 'status']);
+        } else {
+            $journals = PklJournal::query()
+                ->where('student_id', $student->id)
+                ->when($startBound && $endBound, function (Builder $q) use ($startBound, $endBound) {
+                    $q->whereBetween('date', [
+                        $startBound->toDateString(),
+                        $endBound->toDateString(),
+                    ]);
+                })
+                ->get(['date', 'status']);
+        }
+
+        $statusByDate = [];
+        foreach ($journals as $journal) {
+            if (! $journal->date) {
+                continue;
+            }
+            $statusByDate[$journal->date->toDateString()] = $journal->status;
+        }
+
+        // 2. Tentukan batas pencarian Surat Izin / Sakit (LeaveRequest)
+        $leaveSearchStart = $startBound?->copy();
+        $leaveSearchEnd = $endBound?->copy();
+
+        if (! $strictDateRange) {
+            // Sertakan seluruh rentang event PKL siswa (termasuk event PKL tambahan/uji coba pada tahun ajaran terkait)
+            $allPklEvents = $this->applyPklEventFilter(AcademicEvent::query(), $grade, $placement?->academic_year_id)
+                ->get(['start_date', 'end_date']);
+
+            foreach ($allPklEvents as $ev) {
+                if ($ev->start_date && (! $leaveSearchStart || $ev->start_date->lt($leaveSearchStart))) {
+                    $leaveSearchStart = $ev->start_date->copy()->startOfDay();
+                }
+                if ($ev->end_date && (! $leaveSearchEnd || $ev->end_date->gt($leaveSearchEnd))) {
+                    $leaveSearchEnd = $ev->end_date->copy()->startOfDay();
+                }
+            }
+        }
+
+        $approvedLeaves = LeaveRequest::query()
+            ->where('student_id', $student->id)
+            ->where('status', 'Approved')
+            ->when($leaveSearchStart && $leaveSearchEnd, function (Builder $q) use ($leaveSearchStart, $leaveSearchEnd) {
+                $q->whereDate('start_date', '<=', $leaveSearchEnd->toDateString())
+                    ->whereDate('end_date', '>=', $leaveSearchStart->toDateString());
+            })
+            ->get(['start_date', 'end_date', 'reason_type']);
+
+        $pendingLeavesCount = LeaveRequest::query()
+            ->where('student_id', $student->id)
+            ->where('status', 'Pending')
+            ->when($leaveSearchStart && $leaveSearchEnd, function (Builder $q) use ($leaveSearchStart, $leaveSearchEnd) {
+                $q->whereDate('start_date', '<=', $leaveSearchEnd->toDateString())
+                    ->whereDate('end_date', '>=', $leaveSearchStart->toDateString());
+            })
+            ->count();
+
+        $leaveSyncedDays = 0;
+
+        foreach ($approvedLeaves as $leave) {
+            if (! $leave->start_date) {
+                continue;
+            }
+
+            $leaveStart = $leave->start_date->copy()->startOfDay();
+            $leaveEnd = ($leave->end_date ?? $leave->start_date)->copy()->startOfDay();
+            if ($leaveEnd->lt($leaveStart)) {
+                $leaveEnd = $leaveStart->copy();
+            }
+
+            $effectiveStart = ($leaveSearchStart && $leaveStart->lt($leaveSearchStart)) ? $leaveSearchStart->copy() : $leaveStart;
+            $effectiveEnd = ($leaveSearchEnd && $leaveEnd->gt($leaveSearchEnd)) ? $leaveSearchEnd->copy() : $leaveEnd;
+
+            if ($effectiveEnd->lt($effectiveStart)) {
+                continue;
+            }
+
+            $isMultiDay = $effectiveStart->lt($effectiveEnd);
+            $normalizedStatus = LeaveRequest::normalizeReasonType($leave->reason_type) === 'Sakit'
+                ? 'Sakit'
+                : 'Izin';
+
+            $cursor = $effectiveStart->copy();
+            while ($cursor->lte($effectiveEnd)) {
+                $dateKey = $cursor->toDateString();
+
+                $inMainPeriod = $startBound && $endBound && $cursor->between($startBound, $endBound);
+                $inAnyPklEvent = ! $strictDateRange && $grade && $this->getActivePklEventForGrade($grade, $cursor, $placement?->academic_year_id) !== null;
+
+                if (($strictDateRange || $inMainPeriod || $inAnyPklEvent || (! $startBound && ! $endBound)) && ! isset($statusByDate[$dateKey])) {
+                    $skipWeekend = $isMultiDay && $cursor->isWeekend();
+                    $skipHoliday = $this->isHolidayExemptedForPkl($cursor, $grade, $placement?->academic_year_id);
+
+                    if (! $skipWeekend && ! $skipHoliday) {
+                        $statusByDate[$dateKey] = $normalizedStatus;
+                        $leaveSyncedDays++;
+                    }
+                }
+
+                $cursor->addDay();
+            }
+        }
+
+        $hadir = 0;
+        $sakit = 0;
+        $izin = 0;
+        foreach ($statusByDate as $status) {
+            if ($status === 'Hadir') {
+                $hadir++;
+            } elseif ($status === 'Sakit') {
+                $sakit++;
+            } elseif ($status === 'Izin') {
+                $izin++;
+            }
+        }
+
+        $alpa = 0;
+        if ($startBound && $endBound) {
+            $yesterday = Carbon::today('Asia/Jakarta')->subDay()->startOfDay();
+            $alpaEnd = $endBound->lt($yesterday) ? $endBound->copy() : $yesterday;
+
+            if ($startBound->lte($alpaEnd)) {
+                $cursor = $startBound->copy();
+                while ($cursor->lte($alpaEnd)) {
+                    $dateKey = $cursor->toDateString();
+                    if (! isset($statusByDate[$dateKey]) && $this->isMandatoryPklDay($cursor, $grade, $placement?->academic_year_id)) {
+                        $alpa++;
+                    }
+                    $cursor->addDay();
+                }
+            }
+        }
+
+        return [
+            'hadir' => $hadir,
+            'sakit' => $sakit,
+            'izin' => $izin,
+            'alpa' => $alpa,
+            'pending_leaves' => $pendingLeavesCount,
+            'total' => $hadir + $sakit + $izin,
+            'journal_count' => $journals->count(),
+            'leave_synced_days' => $leaveSyncedDays,
+        ];
+    }
+
+    /**
+     * Menentukan status jurnal harian siswa PKL pada tanggal tertentu berdasarkan Jurnal PKL,
+     * pengajuan izin Approved, dan Kalender Akademik.
      *
      * @return array{status: string, tone: 'success'|'warning'|'info'|'danger'|'gray', is_scheduled: bool}
      */
-    public function resolveDailyJournalStatus(PklPlacement $placement, ?PklJournal $journal, Carbon $date): array
-    {
+    public function resolveDailyJournalStatus(
+        PklPlacement $placement,
+        ?PklJournal $journal,
+        Carbon $date,
+        ?string $approvedLeaveStatus = null
+    ): array {
         if ($journal) {
             $tone = match ($journal->status) {
                 'Hadir' => 'success',
@@ -139,6 +441,16 @@ class PklService
 
         $targetDate = $date->copy()->startOfDay();
         $student = $placement->student;
+
+        $resolvedLeave = $approvedLeaveStatus ?? ($student ? $this->getApprovedLeaveStatusForDate($student, $targetDate) : null);
+        if ($resolvedLeave !== null) {
+            return [
+                'status' => $resolvedLeave,
+                'tone' => 'warning',
+                'is_scheduled' => true,
+            ];
+        }
+
         $grade = $student ? $this->getStudentGrade($student) : null;
         $activeEvent = $this->getActivePklEventForGrade($grade, $targetDate, $placement->academic_year_id);
 
@@ -204,6 +516,11 @@ class PklService
 
         $targetDate = ($date ? $date->copy() : Carbon::today('Asia/Jakarta'))->startOfDay();
         $resolvedYearId = $academicYearId ?? AcademicYear::getActiveId();
+        $cacheKey = $grade.'|'.$targetDate->toDateString().'|'.($resolvedYearId ?? 'none').'|'.($academicYearId ?? 'none');
+
+        if (array_key_exists($cacheKey, static::$activeEventMemo)) {
+            return static::$activeEventMemo[$cacheKey];
+        }
 
         // 1. Cek event PKL langsung yang rentang start_date..end_date-nya mencakup tanggal target
         $directEvent = $this->applyPklEventFilter(AcademicEvent::query(), $grade, $resolvedYearId)
@@ -214,18 +531,18 @@ class PklService
 
         // Jika ditemukan event multi-hari (rentang penuh), langsung kembalikan
         if ($directEvent && $directEvent->start_date && $directEvent->end_date && $directEvent->start_date->lt($directEvent->end_date)) {
-            return $directEvent;
+            return static::$activeEventMemo[$cacheKey] = $directEvent;
         }
 
         // 2. Cek rentang hasil pasangan milestone PKL (Pelepasan/Penerjunan <= tanggal <= Penyerahan/Penarikan)
         // Mencakup kasus lintas semester (misal Pelepasan di Ganjil, Penyerahan/Penarikan di Genap)
         $pairedEvent = $this->resolvePairedPklMilestoneEvent($grade, $targetDate, $academicYearId);
         if ($pairedEvent) {
-            return $pairedEvent;
+            return static::$activeEventMemo[$cacheKey] = $pairedEvent;
         }
 
         // 3. Fallback ke event PKL tunggal pada tanggal tersebut (jika memang hanya ada 1 hari tanpa pasangan)
-        return $directEvent;
+        return static::$activeEventMemo[$cacheKey] = $directEvent;
     }
 
     /**
@@ -258,13 +575,18 @@ class PklService
      */
     public function getPairedPklRangesForGrade(?string $grade = null, ?int $academicYearId = null): array
     {
+        $cacheKey = ($grade ?? 'all').'|'.($academicYearId ?? 'all');
+        if (array_key_exists($cacheKey, static::$pairedRangesMemo)) {
+            return static::$pairedRangesMemo[$cacheKey];
+        }
+
         $query = $this->applyPklEventFilter(AcademicEvent::query(), $grade, $academicYearId)
             ->orderBy('start_date')
             ->orderBy('id');
 
         $events = $query->get();
         if ($events->count() < 2) {
-            return [];
+            return static::$pairedRangesMemo[$cacheKey] = [];
         }
 
         $startKeywords = '/\b(pelepasan|penerjunan|pengantaran|keberangkatan|mulai|awal)\b/i';
@@ -322,7 +644,7 @@ class PklService
             }
         }
 
-        return $ranges;
+        return static::$pairedRangesMemo[$cacheKey] = $ranges;
     }
 
     protected function gradesCompatible(?array $gradesA, ?array $gradesB): bool
@@ -438,6 +760,11 @@ class PklService
     public function isHolidayExemptedForPkl(Carbon $date, ?string $grade, ?int $academicYearId = null): bool
     {
         $resolvedYearId = $academicYearId ?? AcademicYear::getActiveId();
+        $cacheKey = $date->toDateString().'|'.($grade ?? 'none').'|'.($resolvedYearId ?? 'none');
+
+        if (array_key_exists($cacheKey, static::$holidayMemo)) {
+            return static::$holidayMemo[$cacheKey];
+        }
 
         $query = AcademicEvent::query()
             ->forDateRange($date, $date)
@@ -457,7 +784,7 @@ class PklService
             });
         }
 
-        return $query->exists();
+        return static::$holidayMemo[$cacheKey] = $query->exists();
     }
 
     /**

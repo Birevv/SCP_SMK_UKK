@@ -65,7 +65,7 @@ class ScheduleResource extends Resource
 
         // Siswa hanya melihat jadwal untuk kelasnya sendiri
         if ($user->hasRole('Siswa') || $user->role?->name === 'Siswa') {
-            $classIds = $user->classrooms()->pluck('classrooms.id')->toArray();
+            $classIds = $user->getPivotClassroomIds();
             if (empty($classIds) && $user->classroom_id) {
                 $classIds = [$user->classroom_id];
             }
@@ -88,7 +88,7 @@ class ScheduleResource extends Resource
             if (Schedule::where('teacher_id', $user->id)->exists()) {
                 $query->where('teacher_id', $user->id);
             } else {
-                $classIds = $user->classrooms()->pluck('classrooms.id')->toArray();
+                $classIds = $user->getPivotClassroomIds();
                 if (empty($classIds) && $user->classroom_id) {
                     $classIds = [$user->classroom_id];
                 }

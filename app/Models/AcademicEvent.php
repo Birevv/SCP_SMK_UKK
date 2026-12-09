@@ -38,6 +38,17 @@ class AcademicEvent extends Model
         'end_date' => 'date',
     ];
 
+    protected static function booted(): void
+    {
+        static::saved(function (): void {
+            \App\Services\PklService::clearMemoCache();
+        });
+
+        static::deleted(function (): void {
+            \App\Services\PklService::clearMemoCache();
+        });
+    }
+
     public function setStartDateAttribute($value): void
     {
         $this->attributes['start_date'] = $value instanceof \DateTimeInterface

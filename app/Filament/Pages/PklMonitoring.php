@@ -5,6 +5,7 @@ namespace App\Filament\Pages;
 use App\Filament\Resources\PklJournals\PklJournalResource;
 use App\Models\Classroom;
 use App\Models\Dudi;
+use App\Models\LeaveRequest;
 use App\Models\PklJournal;
 use App\Models\PklPlacement;
 use App\Models\User;
@@ -28,13 +29,13 @@ class PklMonitoring extends Page implements HasForms
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-chart-bar-square';
 
-    protected static ?string $navigationLabel = 'Monitoring PKL';
+    protected static ?string $navigationLabel = 'Dashboard PKL';
 
-    protected static ?string $title = 'Monitoring Guru Pembimbing PKL';
+    protected static ?string $title = 'Dashboard PKL';
 
     protected static string|UnitEnum|null $navigationGroup = 'Manajemen PKL';
 
-    protected static ?int $navigationSort = 4;
+    protected static ?int $navigationSort = 1;
 
     protected string $view = 'filament.pages.pkl-monitoring';
 
@@ -45,6 +46,8 @@ class PklMonitoring extends Page implements HasForms
     public ?int $dudiId = null;
 
     public string $fillStatus = 'all'; // all, filled, unfilled
+
+    protected ?Collection $cachedBasePlacements = null;
 
     public function mount(): void
     {
@@ -72,7 +75,7 @@ class PklMonitoring extends Page implements HasForms
         return $schema
             ->components([
                 DatePicker::make('selectedDate')
-                    ->label('Tanggal Monitoring')
+                    ->label('Tanggal Pantauan')
                     ->default(fn () => Carbon::today('Asia/Jakarta')->toDateString())
                     ->native(false)
                     ->displayFormat('d M Y')
@@ -114,7 +117,7 @@ class PklMonitoring extends Page implements HasForms
     {
         $query = PklPlacement::query()
             ->where('status', 'Aktif')
-            ->with(['student.classroom', 'dudi', 'supervisorTeacher']);
+            ->with(['student.classroom.classLevel', 'dudi', 'supervisorTeacher']);
 
         /** @var User|null $user */
         $user = Auth::user();
@@ -130,7 +133,7 @@ class PklMonitoring extends Page implements HasForms
         }
 
         if ($user->isIndustryMentor()) {
-            $dudiIds = $user->managedDudis()->pluck('id')->all();
+            $dudiIds = $user->getManagedDudiIds();
 
             return ! empty($dudiIds)
                 ? $query->whereIn('dudi_id', $dudiIds)
@@ -140,27 +143,36 @@ class PklMonitoring extends Page implements HasForms
         return $query->where('supervisor_teacher_id', $user->id);
     }
 
+    protected function getBasePlacements(): Collection
+    {
+        if ($this->cachedBasePlacements !== null) {
+            return $this->cachedBasePlacements;
+        }
+
+        return $this->cachedBasePlacements = $this->basePlacementsQuery()
+            ->get()
+            ->filter(fn (PklPlacement $p): bool => $p->student !== null && ! $p->student->trashed())
+            ->values();
+    }
+
     public function getAvailableClassroomsProperty(): Collection
     {
-        $classroomIds = $this->basePlacementsQuery()
-            ->get()
-            ->pluck('student.classroom_id')
+        return $this->getBasePlacements()
+            ->pluck('student.classroom')
             ->filter()
-            ->unique()
+            ->unique('id')
+            ->sortBy('name')
             ->values();
-
-        return Classroom::whereIn('id', $classroomIds)->orderBy('name')->get(['id', 'name']);
     }
 
     public function getAvailableDudisProperty(): Collection
     {
-        $dudiIds = $this->basePlacementsQuery()
-            ->pluck('dudi_id')
+        return $this->getBasePlacements()
+            ->pluck('dudi')
             ->filter()
-            ->unique()
+            ->unique('id')
+            ->sortBy('name')
             ->values();
-
-        return Dudi::whereIn('id', $dudiIds)->orderBy('name')->get(['id', 'name']);
     }
 
     /**
@@ -182,13 +194,11 @@ class PklMonitoring extends Page implements HasForms
 
         $date = $targetDate->toDateString();
 
-        $placements = $this->basePlacementsQuery()
-            ->when($this->dudiId, fn (Builder $q) => $q->where('dudi_id', $this->dudiId))
-            ->when($this->classroomId, function (Builder $q) {
-                $q->whereHas('student', fn (Builder $sq) => $sq->where('classroom_id', $this->classroomId));
-            })
-            ->get()
-            ->filter(fn (PklPlacement $p): bool => $p->student !== null && ! $p->student->trashed())
+        $placements = $this->getBasePlacements()
+            ->when($this->dudiId, fn (Collection $col) => $col->where('dudi_id', (int) $this->dudiId))
+            ->when($this->classroomId, fn (Collection $col) => $col->filter(
+                fn (PklPlacement $p): bool => (int) ($p->student?->classroom_id ?? 0) === (int) $this->classroomId
+            ))
             ->sortBy(fn (PklPlacement $p) => $p->student?->full_name ?? '')
             ->values();
 
@@ -200,6 +210,18 @@ class PklMonitoring extends Page implements HasForms
                 ->whereDate('date', $date)
                 ->get()
                 ->keyBy('student_id')
+            : collect();
+
+        $todayApprovedLeaves = ! empty($studentIds)
+            ? LeaveRequest::query()
+                ->whereIn('student_id', $studentIds)
+                ->where('status', 'Approved')
+                ->whereDate('start_date', '<=', $date)
+                ->whereDate('end_date', '>=', $date)
+                ->get(['student_id', 'reason_type'])
+                ->mapWithKeys(fn (LeaveRequest $leave): array => [
+                    $leave->student_id => LeaveRequest::normalizeReasonType($leave->reason_type) === 'Sakit' ? 'Sakit' : 'Izin',
+                ])
             : collect();
 
         $totalCounts = ! empty($studentIds)
@@ -220,6 +242,7 @@ class PklMonitoring extends Page implements HasForms
 
             /** @var PklJournal|null $journal */
             $journal = $todayJournals->get($student->id);
+            $approvedLeaveStatus = $todayApprovedLeaves->get($student->id);
             $hasFilled = $journal !== null;
 
             if ($hasFilled) {
@@ -235,6 +258,8 @@ class PklMonitoring extends Page implements HasForms
 
             if ($journal) {
                 $dailyStatus = $pklService->resolveDailyJournalStatus($placement, $journal, $targetDate);
+            } elseif ($approvedLeaveStatus !== null) {
+                $dailyStatus = $pklService->resolveDailyJournalStatus($placement, null, $targetDate, $approvedLeaveStatus);
             } else {
                 $grade = $pklService->getStudentGrade($student) ?? 'none';
                 $cacheKey = $grade.'|'.($placement->academic_year_id ?? 'active').'|'.($placement->end_date?->toDateString() ?? 'none');

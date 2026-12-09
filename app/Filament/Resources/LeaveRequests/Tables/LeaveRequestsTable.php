@@ -158,6 +158,10 @@ class LeaveRequestsTable
                             return true;
                         }
 
+                        if ($user instanceof \App\Models\User && $user->isIndustryMentor()) {
+                            return false;
+                        }
+
                         if (PermissionHelper::exists('approve_leave_request')) {
                             return $user->can('approve_leave_request');
                         }
@@ -205,6 +209,10 @@ class LeaveRequestsTable
 
                         if ($user->hasRole('Super Admin') || $user->role?->name === 'Super Admin') {
                             return true;
+                        }
+
+                        if ($user instanceof \App\Models\User && $user->isIndustryMentor()) {
+                            return false;
                         }
 
                         if (PermissionHelper::exists('approve_leave_request')) {

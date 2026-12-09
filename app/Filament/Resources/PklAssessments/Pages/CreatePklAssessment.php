@@ -51,7 +51,7 @@ class CreatePklAssessment extends CreateRecord
         /** @var User|null $user */
         $user = Auth::user();
         if ($user && $user->isIndustryMentor()) {
-            $ownsDudi = $user->managedDudis()->whereKey($placement->dudi_id)->exists();
+            $ownsDudi = in_array((int) $placement->dudi_id, $user->getManagedDudiIds(), true);
             if (! $ownsDudi) {
                 throw ValidationException::withMessages([
                     'pkl_placement_id' => 'Anda tidak memiliki izin menilai siswa dari DUDI lain.',

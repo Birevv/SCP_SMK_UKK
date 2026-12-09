@@ -19,7 +19,7 @@ class JournalPhotoUploadController extends Controller
     {
         try {
             $folder = (string) $request->input('folder', 'journal_photos');
-            if (! in_array($folder, ['journal_photos', 'pkl_journal_photos', 'leave_attachments'], true)) {
+            if (! in_array($folder, ['journal_photos', 'pkl_journal_photos', 'pkl_monitoring_photos', 'leave_attachments'], true)) {
                 return response()->json([
                     'success' => false,
                     'message' => 'Folder tujuan unggahan tidak valid.',
@@ -41,6 +41,7 @@ class JournalPhotoUploadController extends Controller
             $prefix = match ($folder) {
                 'leave_attachments' => 'leave_doc_',
                 'pkl_journal_photos' => 'pkl_realtime_',
+                'pkl_monitoring_photos' => 'pkl_mon_',
                 default => 'realtime_',
             };
 
@@ -174,7 +175,7 @@ class JournalPhotoUploadController extends Controller
         }
 
         return match ($folder) {
-            'journal_photos' => $user->hasAnyRole(['Waka Kurikulum', 'Guru', 'Wali Kelas', 'Guru BK'])
+            'journal_photos', 'pkl_monitoring_photos' => $user->hasAnyRole(['Waka Kurikulum', 'Guru', 'Wali Kelas', 'Guru BK'])
                 || in_array($roleName, ['Waka Kurikulum', 'Guru', 'Wali Kelas', 'Guru BK'], true),
             'pkl_journal_photos' => $user->hasRole('Siswa') || $roleName === 'Siswa',
             'leave_attachments' => $user->hasAnyRole(['Waka Kurikulum', 'Wali Kelas', 'Guru BK', 'Siswa'])

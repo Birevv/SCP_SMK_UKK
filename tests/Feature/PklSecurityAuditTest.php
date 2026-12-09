@@ -497,21 +497,29 @@ class PklSecurityAuditTest extends TestCase
             'activity_description' => 'Jurnal siswa B',
         ]);
 
-        // 1. Wali Kelas yang membimbing studentA TIDAK boleh memvalidasi journalB (bukan bimbingan PKL-nya)
+        // 1. Guru Pembimbing / Wali Kelas TIDAK boleh menyetujui jurnal siswa PKL (hanya pihak DUDI yang berhak)
         $this->actingAs($waliSupervisor);
         Livewire::test(ViewPklJournal::class, ['record' => $journalB->getRouteKey()])
             ->assertOk()
             ->assertActionHidden('approve_journal')
             ->assertActionHidden('reject_journal');
 
-        // Namun BOLEH memvalidasi journalA (siswa bimbingan PKL-nya)
+        Livewire::test(ViewPklJournal::class, ['record' => $journalA->getRouteKey()])
+            ->assertOk()
+            ->assertActionHidden('approve_journal')
+            ->assertActionHidden('reject_journal');
+
+        $this->assertSame('pending', $journalA->fresh()->validation_status);
+
+        // Pembimbing Industri A BOLEH memvalidasi journalA (siswa DUDI A miliknya)
+        $this->actingAs($mentorA);
         Livewire::test(ViewPklJournal::class, ['record' => $journalA->getRouteKey()])
             ->assertOk()
             ->assertActionVisible('approve_journal')
             ->callAction('approve_journal');
 
         $this->assertSame('approved', $journalA->fresh()->validation_status);
-        $this->assertSame($waliSupervisor->id, $journalA->fresh()->validated_by);
+        $this->assertSame($mentorA->id, $journalA->fresh()->validated_by);
 
         // 2. BUG-03: Pembimbing Industri B BOLEH memvalidasi jurnal siswa DUDI B miliknya
         $this->actingAs($mentorB);

@@ -2,8 +2,10 @@
 
 namespace App\Filament\Resources\PklJournals\Tables;
 
+use App\Filament\Resources\PklJournals\PklJournalResource;
 use App\Models\PklJournal;
 use App\Models\User;
+use Carbon\Carbon;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
@@ -12,6 +14,7 @@ use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\Select;
+use Filament\Notifications\Notification;
 use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
@@ -190,7 +193,7 @@ class PklJournalsTable
                         }
 
                         if ($user->isIndustryMentor()) {
-                            $dudiIds = $user->managedDudis()->pluck('id')->all();
+                            $dudiIds = $user->getManagedDudiIds();
                             if (empty($dudiIds)) {
                                 return $query->whereRaw('1 = 0');
                             }
@@ -213,7 +216,7 @@ class PklJournalsTable
 
                         $classroomIds = [];
                         if ($user->hasRole('Wali Kelas') || $user->role?->name === 'Wali Kelas') {
-                            $classroomIds = $user->classrooms()->pluck('classrooms.id')->all();
+                            $classroomIds = $user->getPivotClassroomIds();
                             if ($user->classroom_id) {
                                 $classroomIds[] = $user->classroom_id;
                             }
@@ -254,7 +257,7 @@ class PklJournalsTable
                         }
 
                         if ($user->isIndustryMentor()) {
-                            $dudiIds = $user->managedDudis()->pluck('id')->all();
+                            $dudiIds = $user->getManagedDudiIds();
 
                             return ! empty($dudiIds)
                                 ? $query->whereIn('dudis.id', $dudiIds)->orderBy('name')
@@ -271,7 +274,7 @@ class PklJournalsTable
                         }
 
                         if ($user->hasRole('Wali Kelas') || $user->role?->name === 'Wali Kelas') {
-                            $classroomIds = $user->classrooms()->pluck('classrooms.id')->all();
+                            $classroomIds = $user->getPivotClassroomIds();
                             if ($user->classroom_id) {
                                 $classroomIds[] = $user->classroom_id;
                             }
@@ -300,7 +303,7 @@ class PklJournalsTable
                         /** @var User|null $user */
                         $user = Auth::user();
                         if ($user && $user->isIndustryMentor()) {
-                            return $user->managedDudis()->count() > 1;
+                            return count($user->getManagedDudiIds()) > 1;
                         }
 
                         return true;
@@ -308,6 +311,66 @@ class PklJournalsTable
             ])
             ->recordActions([
                 ViewAction::make()->label('Detail'),
+                Action::make('approve_journal')
+                    ->label('Setujui')
+                    ->icon('heroicon-o-check-circle')
+                    ->color('success')
+                    ->visible(function (PklJournal $record): bool {
+                        /** @var User|null $user */
+                        $user = Auth::user();
+
+                        return $record->validation_status !== 'approved'
+                            && PklJournalResource::canUserValidateRecord($user, $record);
+                    })
+                    ->requiresConfirmation()
+                    ->modalHeading('Setujui Jurnal Siswa PKL')
+                    ->modalDescription('Setelah disetujui pihak DUDI, siswa tidak dapat mengubah jurnal ini lagi.')
+                    ->action(function (PklJournal $record): void {
+                        /** @var User|null $user */
+                        $user = Auth::user();
+                        abort_unless(PklJournalResource::canUserValidateRecord($user, $record), 403);
+
+                        $record->update([
+                            'validation_status' => 'approved',
+                            'validated_by' => Auth::id(),
+                            'validated_at' => Carbon::now('Asia/Jakarta'),
+                        ]);
+
+                        Notification::make()
+                            ->success()
+                            ->title('Jurnal Siswa PKL Disetujui')
+                            ->send();
+                    }),
+                Action::make('reject_journal')
+                    ->label('Minta Revisi')
+                    ->icon('heroicon-o-x-circle')
+                    ->color('danger')
+                    ->visible(function (PklJournal $record): bool {
+                        /** @var User|null $user */
+                        $user = Auth::user();
+
+                        return $record->validation_status !== 'rejected'
+                            && PklJournalResource::canUserValidateRecord($user, $record);
+                    })
+                    ->requiresConfirmation()
+                    ->modalHeading('Minta Revisi Jurnal Siswa PKL')
+                    ->modalDescription('Tandai jurnal ini sebagai perlu revisi oleh siswa.')
+                    ->action(function (PklJournal $record): void {
+                        /** @var User|null $user */
+                        $user = Auth::user();
+                        abort_unless(PklJournalResource::canUserValidateRecord($user, $record), 403);
+
+                        $record->update([
+                            'validation_status' => 'rejected',
+                            'validated_by' => Auth::id(),
+                            'validated_at' => Carbon::now('Asia/Jakarta'),
+                        ]);
+
+                        Notification::make()
+                            ->warning()
+                            ->title('Jurnal Ditandai Perlu Revisi')
+                            ->send();
+                    }),
                 Action::make('download_photo')
                     ->label('Download Foto')
                     ->icon('heroicon-o-arrow-down-tray')
@@ -320,6 +383,51 @@ class PklJournalsTable
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
+                    BulkAction::make('approve_selected_journals')
+                        ->label('Setujui Terpilih')
+                        ->icon('heroicon-o-check-circle')
+                        ->color('success')
+                        ->visible(function (): bool {
+                            /** @var User|null $user */
+                            $user = Auth::user();
+
+                            return $user !== null && $user->isIndustryMentor();
+                        })
+                        ->requiresConfirmation()
+                        ->modalHeading('Setujui Jurnal Siswa PKL Terpilih')
+                        ->modalDescription('Semua jurnal terpilih milik siswa di DUDI Anda akan disetujui.')
+                        ->action(function (Collection $records): void {
+                            /** @var User|null $user */
+                            $user = Auth::user();
+                            $approvedCount = 0;
+
+                            foreach ($records as $record) {
+                                if (! $record instanceof PklJournal) {
+                                    continue;
+                                }
+
+                                if ($record->validation_status === 'approved') {
+                                    continue;
+                                }
+
+                                if (! PklJournalResource::canUserValidateRecord($user, $record)) {
+                                    continue;
+                                }
+
+                                $record->update([
+                                    'validation_status' => 'approved',
+                                    'validated_by' => Auth::id(),
+                                    'validated_at' => Carbon::now('Asia/Jakarta'),
+                                ]);
+                                $approvedCount++;
+                            }
+
+                            Notification::make()
+                                ->success()
+                                ->title("{$approvedCount} Jurnal Siswa PKL Disetujui")
+                                ->send();
+                        })
+                        ->deselectRecordsAfterCompletion(),
                     BulkAction::make('download_photos_bulk')
                         ->label('Download Foto Terpilih (ZIP)')
                         ->icon('heroicon-o-archive-box-arrow-down')

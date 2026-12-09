@@ -10,13 +10,7 @@
     $avg = round(array_sum($scores) / count($scores), 2);
     $predicate = \App\Models\PklAssessment::resolvePredicate($avg);
     $percent = max(0, min(100, $avg));
-
-    $tone = match (true) {
-        $avg >= 90 => 'emerald',
-        $avg >= 80 => 'blue',
-        $avg >= 70 => 'amber',
-        default => 'rose',
-    };
+    $tone = \App\Models\PklAssessment::resolveScoreTone($avg);
 @endphp
 
 <style>
@@ -103,6 +97,16 @@
         background: rgba(146, 64, 14, 0.35);
         color: #fde68a;
         border-color: rgba(251, 191, 36, 0.35);
+    }
+    .raport-tone-orange {
+        background: #fff7ed;
+        color: #9a3412;
+        border-color: #fed7aa;
+    }
+    .dark .raport-tone-orange {
+        background: rgba(154, 52, 18, 0.35);
+        color: #fed7aa;
+        border-color: rgba(251, 146, 60, 0.35);
     }
     .raport-tone-rose {
         background: #fef2f2;

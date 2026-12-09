@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\PklJournal;
 use App\Models\User;
+use App\Services\PklService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -204,7 +205,7 @@ class PklJournalExportController extends Controller
             $allowed = false;
 
             if ($authUser->isIndustryMentor()) {
-                $dudiIds = $authUser->managedDudis()->pluck('id')->all();
+                $dudiIds = $authUser->getManagedDudiIds();
                 $allowed = ! empty($dudiIds)
                     && $student->pklPlacements()
                         ->whereIn('dudi_id', $dudiIds)
@@ -239,7 +240,7 @@ class PklJournalExportController extends Controller
             ->orderBy('date');
 
         if (! $isAdmin && ! $isStudent && $authUser->isIndustryMentor()) {
-            $dudiIds = $authUser->managedDudis()->pluck('id')->all();
+            $dudiIds = $authUser->getManagedDudiIds();
             $journalsQuery->where(function ($q) use ($dudiIds): void {
                 $q->whereIn('dudi_id', $dudiIds)
                     ->orWhereNull('dudi_id');
@@ -248,15 +249,28 @@ class PklJournalExportController extends Controller
 
         $journals = $journalsQuery->get();
 
+        $monthStart = Carbon::create($year, $month, 1, 0, 0, 0, 'Asia/Jakarta')->startOfDay();
+        $monthEnd = $monthStart->copy()->endOfMonth()->startOfDay();
+
+        $syncedAttendance = app(PklService::class)->resolveAttendanceSummaryForPlacement(
+            $student->activePklPlacement,
+            $monthStart,
+            $monthEnd,
+            $student,
+            true
+        );
+
         $summary = [
-            'hadir' => $journals->where('status', 'Hadir')->count(),
-            'sakit' => $journals->where('status', 'Sakit')->count(),
-            'izin' => $journals->where('status', 'Izin')->count(),
+            'hadir' => $syncedAttendance['hadir'],
+            'sakit' => $syncedAttendance['sakit'],
+            'izin' => $syncedAttendance['izin'],
+            'alpa' => $syncedAttendance['alpa'],
             'wfo' => $journals->where('work_mode', 'WFO')->count(),
             'wfa' => $journals->where('work_mode', 'WFA')->count(),
             'wfc' => $journals->where('work_mode', 'WFC')->count(),
             'wfh' => $journals->where('work_mode', 'WFH')->count(),
             'total' => $journals->count(),
+            'leave_synced_days' => $syncedAttendance['leave_synced_days'],
         ];
 
         $monthLabel = Carbon::create($year, $month, 1)->locale('id')->translatedFormat('F Y');

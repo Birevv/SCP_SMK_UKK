@@ -15,3 +15,8 @@ Schedule::command('pkl:send-reminders --slot=afternoon')
 Schedule::command('pkl:send-reminders --slot=evening')
     ->dailyAt('20:00')
     ->timezone('Asia/Jakarta');
+
+Schedule::command('pkl:send-teacher-monitoring-reminders')
+    ->dailyAt('08:00')
+    ->when(fn () => now('Asia/Jakarta')->day <= 3)
+    ->timezone('Asia/Jakarta');

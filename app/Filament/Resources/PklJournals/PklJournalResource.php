@@ -27,15 +27,41 @@ class PklJournalResource extends Resource
 
     protected static UnitEnum|string|null $navigationGroup = 'Manajemen PKL';
 
-    protected static ?int $navigationSort = 3;
+    protected static ?int $navigationSort = 4;
 
-    protected static ?string $modelLabel = 'Jurnal PKL';
+    protected static ?string $modelLabel = 'Jurnal Siswa PKL';
 
-    protected static ?string $pluralModelLabel = 'Jurnal PKL';
+    protected static ?string $pluralModelLabel = 'Jurnal Siswa PKL';
 
-    protected static ?string $navigationLabel = 'Jurnal PKL';
+    protected static ?string $navigationLabel = 'Jurnal Siswa PKL';
 
-    protected static ?string $pluralLabel = 'Jurnal PKL';
+    protected static ?string $pluralLabel = 'Jurnal Siswa PKL';
+
+    /**
+     * Validasi/persetujuan Jurnal Siswa PKL hanya dapat dilakukan oleh Pembimbing Industri (DUDI)
+     * yang mengelola instansi tempat siswa ditempatkan. Guru tidak dapat menyetujui jurnal siswa.
+     */
+    public static function canUserValidateRecord(?User $user, PklJournal $record): bool
+    {
+        if (! $user || ! $user->isIndustryMentor()) {
+            return false;
+        }
+
+        $dudiIds = $user->getManagedDudiIds();
+        if (empty($dudiIds)) {
+            return false;
+        }
+
+        if ($record->dudi_id && in_array($record->dudi_id, $dudiIds, true)) {
+            return ! $record->pkl_placement_id || $record->placement?->status !== 'Dibatalkan';
+        }
+
+        return $record->dudi_id === null
+            && (bool) $record->student?->pklPlacements()
+                ->whereIn('dudi_id', $dudiIds)
+                ->where('status', '!=', 'Dibatalkan')
+                ->exists();
+    }
 
     public static function shouldRegisterNavigation(): bool
     {
@@ -56,7 +82,7 @@ class PklJournalResource extends Resource
 
         if ($user->hasRole('Siswa') || $user->role?->name === 'Siswa') {
             return app(PklService::class)->isStudentInPklWindow($user)
-                || $user->pklJournals()->exists();
+                || $user->hasPklJournals();
         }
 
         return false;
@@ -88,7 +114,7 @@ class PklJournalResource extends Resource
         }
 
         if ($user->isIndustryMentor()) {
-            $dudiIds = $user->managedDudis()->pluck('id')->all();
+            $dudiIds = $user->getManagedDudiIds();
             if (empty($dudiIds)) {
                 return $query->whereRaw('1 = 0');
             }
@@ -115,7 +141,7 @@ class PklJournalResource extends Resource
         if ($isWaliKelas || $isSupervisor) {
             $classroomIds = [];
             if ($isWaliKelas) {
-                $classroomIds = $user->classrooms()->pluck('classrooms.id')->toArray();
+                $classroomIds = $user->getPivotClassroomIds();
                 if ($user->classroom_id) {
                     $classroomIds[] = $user->classroom_id;
                 }

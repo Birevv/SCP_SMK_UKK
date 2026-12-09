@@ -36,7 +36,7 @@ class DudiResource extends Resource
 
     protected static UnitEnum|string|null $navigationGroup = 'Manajemen PKL';
 
-    protected static ?int $navigationSort = 1;
+    protected static ?int $navigationSort = 2;
 
     protected static ?string $modelLabel = 'DUDI / Industri';
 

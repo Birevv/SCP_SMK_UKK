@@ -46,6 +46,17 @@ class PklJournal extends Model
         'edit_logs' => 'array',
     ];
 
+    protected static function booted(): void
+    {
+        static::saved(function (): void {
+            User::clearPklMemoCache();
+        });
+
+        static::deleted(function (): void {
+            User::clearPklMemoCache();
+        });
+    }
+
     public function student(): BelongsTo
     {
         return $this->belongsTo(User::class, 'student_id')->withTrashed();

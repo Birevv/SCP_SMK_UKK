@@ -135,6 +135,33 @@
             background: #f8fafc;
             font-weight: 700;
         }
+        .score-legend {
+            margin: -6px 0 18px;
+            font-size: 12px;
+            page-break-inside: avoid;
+        }
+        .score-legend-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        .score-legend-table th,
+        .score-legend-table td {
+            border: 1px solid #111827;
+            padding: 6px 10px;
+            vertical-align: top;
+        }
+        .score-legend-table th {
+            background: #f8fafc;
+            font-weight: 700;
+            text-align: center;
+        }
+        .tp-predicate {
+            display: block;
+            font-size: 11px;
+            font-weight: 700;
+            color: #111827;
+            margin-top: 2px;
+        }
         .notes-section {
             margin-bottom: 20px;
             page-break-inside: avoid;
@@ -318,18 +345,42 @@
                                     <span>{{ $objective['title'] }}</span>
                                 </div>
                             </td>
-                            <td class="text-center score-val">{{ $objective['score'] }}</td>
-                            <td>{{ $objective['description'] !== '' ? $objective['description'] : '-' }}</td>
+                            <td class="text-center score-val">
+                                {{ $objective['score'] }}
+                                <span class="tp-predicate">{{ $objective['predicate'] ?? \App\Models\PklAssessment::resolvePredicate((float) $objective['score']) }}</span>
+                            </td>
+                            <td>{!! \App\Models\PklAssessment::formatDescriptionHtml($objective['description'] !== '' ? $objective['description'] : \App\Models\PklAssessment::resolveDefaultObjectiveDescription($objective['number'], (float) $objective['score'])) !!}</td>
                         </tr>
                     @endforeach
                     <tr class="summary-row">
                         <td>Rata-Rata Nilai Akhir PKL</td>
                         <td class="text-center">{{ number_format((float) $assessment->final_score, 2) }}</td>
-                        <td>Predikat: {{ $assessment->predicate }}</td>
+                        <td>Predikat: {{ \App\Models\PklAssessment::resolvePredicate((float) $assessment->final_score) }}</td>
                     </tr>
                 </tbody>
             </table>
         </div>
+
+        <section class="score-legend" aria-label="Konversi Nilai dan Kriteria Kompetensi PKL">
+            <table class="score-legend-table">
+                <thead>
+                    <tr>
+                        <th style="width: 22%;">Kesimpulan</th>
+                        <th style="width: 62%;">Kriteria</th>
+                        <th style="width: 16%;">Konversi Nilai</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach ($scoreRanges ?? \App\Models\PklAssessment::SCORE_RANGES as $item)
+                        <tr>
+                            <td style="font-weight: 700;">{{ $item['label'] }}</td>
+                            <td>{{ $item['criteria'] }}</td>
+                            <td class="text-center" style="font-weight: 600;">{{ $item['range'] }}</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </section>
 
         <section class="notes-section" aria-label="Catatan dari Pembimbing Dunia Kerja">
             <div class="notes-box">
@@ -343,13 +394,14 @@
             <table class="attendance-table">
                 <thead>
                     <tr>
-                        <th colspan="4" style="text-align: left;">Rekapitulasi Kehadiran Jurnal PKL</th>
+                        <th colspan="5" style="text-align: left;">Rekapitulasi Kehadiran &amp; Ketidakhadiran PKL</th>
                     </tr>
                     <tr>
                         <th class="text-center">Hadir</th>
                         <th class="text-center">Sakit</th>
                         <th class="text-center">Izin</th>
-                        <th class="text-center">Total Jurnal Terisi</th>
+                        <th class="text-center">Tanpa Keterangan</th>
+                        <th class="text-center">Total Tercatat</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -357,6 +409,7 @@
                         <td class="text-center">{{ $attendanceSummary['hadir'] }} hari</td>
                         <td class="text-center">{{ $attendanceSummary['sakit'] }} hari</td>
                         <td class="text-center">{{ $attendanceSummary['izin'] }} hari</td>
+                        <td class="text-center">{{ $attendanceSummary['alpa'] ?? 0 }} hari</td>
                         <td class="text-center" style="font-weight: 700;">{{ $attendanceSummary['total'] }} hari</td>
                     </tr>
                 </tbody>

@@ -20,47 +20,11 @@ class ViewPklJournal extends ViewRecord
     {
         /** @var User|null $user */
         $user = Auth::user();
-        if (! $user) {
-            return false;
-        }
-
-        if ($user->hasAnyRole(['Super Admin', 'Waka Kurikulum'])
-            || in_array($user->role?->name, ['Super Admin', 'Waka Kurikulum'], true)) {
-            return true;
-        }
 
         /** @var PklJournal $record */
         $record = $this->record;
 
-        if ($user->isIndustryMentor()) {
-            $dudiIds = $user->managedDudis()->pluck('id')->all();
-            if (empty($dudiIds)) {
-                return false;
-            }
-
-            if ($record->dudi_id && in_array($record->dudi_id, $dudiIds, true)) {
-                return ! $record->pkl_placement_id || $record->placement?->status !== 'Dibatalkan';
-            }
-
-            return $record->dudi_id === null
-                && (bool) $record->student?->pklPlacements()
-                    ->whereIn('dudi_id', $dudiIds)
-                    ->where('status', '!=', 'Dibatalkan')
-                    ->exists();
-        }
-
-        if ($user->isPklSupervisor()) {
-            if ($record->placement && $record->placement->status !== 'Dibatalkan') {
-                return $record->placement->supervisor_teacher_id === $user->id;
-            }
-
-            return $user->supervisedPklPlacements()
-                ->where('student_id', $record->student_id)
-                ->where('status', '!=', 'Dibatalkan')
-                ->exists();
-        }
-
-        return false;
+        return PklJournalResource::canUserValidateRecord($user, $record);
     }
 
     protected function getHeaderActions(): array

@@ -23,14 +23,58 @@ class AcademicYear extends Model
         'is_active' => 'boolean',
     ];
 
+    protected static bool $activeResolved = false;
+
+    protected static ?self $activeMemo = null;
+
+    protected static bool $activeIdResolved = false;
+
+    protected static ?int $activeIdMemo = null;
+
+    protected static function booted(): void
+    {
+        static::saved(function (): void {
+            static::clearActiveCache();
+            \App\Services\PklService::clearMemoCache();
+        });
+
+        static::deleted(function (): void {
+            static::clearActiveCache();
+            \App\Services\PklService::clearMemoCache();
+        });
+    }
+
+    public static function clearActiveCache(): void
+    {
+        static::$activeResolved = false;
+        static::$activeMemo = null;
+        static::$activeIdResolved = false;
+        static::$activeIdMemo = null;
+    }
+
     public static function getActive(): ?self
     {
-        return static::where('is_active', true)->first();
+        if (! static::$activeResolved) {
+            static::$activeMemo = static::where('is_active', true)->first();
+            static::$activeResolved = true;
+            if (static::$activeMemo) {
+                static::$activeIdMemo = (int) static::$activeMemo->id;
+                static::$activeIdResolved = true;
+            }
+        }
+
+        return static::$activeMemo;
     }
 
     public static function getActiveId(): ?int
     {
-        return static::where('is_active', true)->value('id') ?? static::first()?->id;
+        if (! static::$activeIdResolved) {
+            $id = static::where('is_active', true)->value('id') ?? static::first()?->id;
+            static::$activeIdMemo = $id !== null ? (int) $id : null;
+            static::$activeIdResolved = true;
+        }
+
+        return static::$activeIdMemo;
     }
 
     public function schedules(): HasMany

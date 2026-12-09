@@ -24,6 +24,10 @@ class Dudi extends Model
 
     protected static function booted(): void
     {
+        static::saved(function (): void {
+            User::clearPklMemoCache();
+        });
+
         // Sinkronkan otomatis nama DUDI ke workplace_name jurnal terkait saat nama master DUDI berubah (PKL-07)
         static::updated(function (Dudi $dudi) {
             if ($dudi->wasChanged('name')) {
@@ -35,6 +39,7 @@ class Dudi extends Model
 
         // Hapus akun Pembimbing Industri yatim saat DUDI dihapus agar username bersih saat import ulang
         static::deleted(function (Dudi $dudi) {
+            User::clearPklMemoCache();
             if (! $dudi->industry_mentor_user_id) {
                 return;
             }
@@ -67,5 +72,10 @@ class Dudi extends Model
     public function pklJournals(): HasMany
     {
         return $this->hasMany(PklJournal::class);
+    }
+
+    public function monitoringReports(): HasMany
+    {
+        return $this->hasMany(PklMonitoringReport::class, 'dudi_id');
     }
 }

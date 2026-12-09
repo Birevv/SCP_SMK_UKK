@@ -9,6 +9,7 @@ use App\Http\Controllers\LandingController;
 use App\Http\Controllers\PklAssessmentPrintController;
 use App\Http\Controllers\PklJournalExportController;
 use App\Http\Controllers\PklJournalPhotoController;
+use App\Http\Controllers\PklMonitoringReportPrintController;
 use App\Http\Middleware\DisableBrowserCache;
 use App\Http\Middleware\EnforceWebIdleTimeout;
 use App\Http\Middleware\LandingSecurityHeaders;
@@ -133,4 +134,8 @@ Route::middleware(['auth', EnforceWebIdleTimeout::class, DisableBrowserCache::cl
     // Cetak Raport PKL Industri (PDF/Print) - PKL-10
     Route::get('/pkl-assessments/{pklAssessment}/print', [PklAssessmentPrintController::class, 'print'])
         ->name('pkl-assessments.print');
+
+    // Cetak Lembar Monitoring Pembimbing Sekolah (PDF/Print)
+    Route::get('/pkl-monitoring-reports/print', [PklMonitoringReportPrintController::class, 'print'])
+        ->name('pkl-monitoring-reports.print');
 });
