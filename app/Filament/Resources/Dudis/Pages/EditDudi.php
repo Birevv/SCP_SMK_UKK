@@ -3,7 +3,9 @@
 namespace App\Filament\Resources\Dudis\Pages;
 
 use App\Filament\Resources\Dudis\DudiResource;
+use App\Models\Dudi;
 use Filament\Actions\DeleteAction;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
 
 class EditDudi extends EditRecord
@@ -13,7 +15,19 @@ class EditDudi extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
-            DeleteAction::make(),
+            DeleteAction::make()
+                ->before(function (DeleteAction $action, Dudi $record): void {
+                    $placementCount = $record->placements()->count();
+                    if ($placementCount > 0) {
+                        Notification::make()
+                            ->danger()
+                            ->title('DUDI Tidak Dapat Dihapus')
+                            ->body("Instansi '{$record->name}' masih memiliki {$placementCount} data penempatan PKL. Pindahkan atau hapus data penempatan terlebih dahulu.")
+                            ->send();
+
+                        $action->cancel();
+                    }
+                }),
         ];
     }
 

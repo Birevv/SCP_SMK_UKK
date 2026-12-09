@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Enums\AcademicEventCategory;
+use App\Filament\Resources\Dudis\Pages\EditDudi;
+use App\Filament\Resources\Dudis\Pages\ListDudis;
 use App\Filament\Resources\PklAssessments\Pages\CreatePklAssessment;
 use App\Filament\Resources\PklAssessments\Pages\ListPklAssessments;
 use App\Filament\Resources\PklAssessments\PklAssessmentResource;
@@ -663,5 +665,41 @@ class PklSecurityAuditTest extends TestCase
         } finally {
             Carbon::setTestNow();
         }
+    }
+
+    public function test_bug_01_deleting_dudi_with_placements_cancels_gracefully_without_sql_error(): void
+    {
+        $admin = $this->createUser('Super Admin', 'admin_bug01');
+        $student = $this->createUser('Siswa', 'siswa_bug01');
+        $dudiWithPlacement = Dudi::create(['name' => 'PT Masih Ada Siswa']);
+        $dudiEmpty = Dudi::create(['name' => 'PT Kosong Boleh Hapus']);
+
+        PklPlacement::create([
+            'student_id' => $student->id,
+            'dudi_id' => $dudiWithPlacement->id,
+            'status' => 'Aktif',
+        ]);
+
+        $this->actingAs($admin);
+
+        // 1. Hapus dari tabel ListDudis: dibatalkan rapi dengan notifikasi danger, bukan SQL 500
+        Livewire::test(ListDudis::class)
+            ->callTableAction('delete', $dudiWithPlacement)
+            ->assertNotified('DUDI Tidak Dapat Dihapus');
+
+        $this->assertDatabaseHas('dudis', ['id' => $dudiWithPlacement->id]);
+
+        // 2. Hapus dari halaman EditDudi: dibatalkan rapi
+        Livewire::test(EditDudi::class, ['record' => $dudiWithPlacement->getRouteKey()])
+            ->callAction('delete')
+            ->assertNotified('DUDI Tidak Dapat Dihapus');
+
+        $this->assertDatabaseHas('dudis', ['id' => $dudiWithPlacement->id]);
+
+        // 3. DUDI tanpa penempatan tetap dapat dihapus normal
+        Livewire::test(ListDudis::class)
+            ->callTableAction('delete', $dudiEmpty);
+
+        $this->assertDatabaseMissing('dudis', ['id' => $dudiEmpty->id]);
     }
 }

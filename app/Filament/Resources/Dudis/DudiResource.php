@@ -24,6 +24,7 @@ use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
 use UnitEnum;
 
@@ -158,11 +159,42 @@ class DudiResource extends Resource
                             ->send();
                     }),
                 EditAction::make(),
-                DeleteAction::make(),
+                DeleteAction::make()
+                    ->before(function (DeleteAction $action, Dudi $record): void {
+                        $placementCount = $record->placements()->count();
+                        if ($placementCount > 0) {
+                            Notification::make()
+                                ->danger()
+                                ->title('DUDI Tidak Dapat Dihapus')
+                                ->body("Instansi '{$record->name}' masih memiliki {$placementCount} data penempatan PKL. Pindahkan atau hapus data penempatan terlebih dahulu.")
+                                ->send();
+
+                            $action->cancel();
+                        }
+                    }),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make(),
+                    DeleteBulkAction::make()
+                        ->before(function (DeleteBulkAction $action, Collection $records): void {
+                            $blockedNames = $records
+                                ->filter(fn (Dudi $record): bool => $record->placements()->exists())
+                                ->pluck('name')
+                                ->values();
+
+                            if ($blockedNames->isNotEmpty()) {
+                                $list = $blockedNames->take(3)->implode(', ');
+                                $extra = $blockedNames->count() > 3 ? ' dan lainnya' : '';
+
+                                Notification::make()
+                                    ->danger()
+                                    ->title('Sebagian DUDI Tidak Dapat Dihapus')
+                                    ->body("DUDI berikut masih memiliki data penempatan PKL: {$list}{$extra}. Hapus atau pindahkan penempatan terlebih dahulu.")
+                                    ->send();
+
+                                $action->cancel();
+                            }
+                        }),
                 ]),
             ]);
     }
