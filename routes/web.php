@@ -9,6 +9,8 @@ use App\Http\Controllers\LandingController;
 use App\Http\Controllers\PklAssessmentPrintController;
 use App\Http\Controllers\PklJournalExportController;
 use App\Http\Controllers\PklJournalPhotoController;
+use App\Http\Middleware\DisableBrowserCache;
+use App\Http\Middleware\EnforceWebIdleTimeout;
 use App\Http\Middleware\LandingSecurityHeaders;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
@@ -103,35 +105,32 @@ Route::get('/attendance-report/export-excel', [AttendanceReportExportController:
     ->middleware(['auth'])
     ->name('attendance-report.export-excel');
 
-// Upload Foto Realtime Jurnal Mengajar
-Route::post('/journals/upload-realtime-photo', [JournalPhotoUploadController::class, 'upload'])
-    ->middleware(['auth', 'throttle:30,1'])
-    ->name('admin.journals.upload-realtime-photo');
+// Route terautentikasi PKL & Upload Foto Realtime (wajib auth + idle timeout + no-cache)
+Route::middleware(['auth', EnforceWebIdleTimeout::class, DisableBrowserCache::class])->group(function () {
+    // Upload Foto Realtime Jurnal Mengajar & Jurnal PKL
+    Route::post('/journals/upload-realtime-photo', [JournalPhotoUploadController::class, 'upload'])
+        ->middleware(['throttle:30,1'])
+        ->name('admin.journals.upload-realtime-photo');
 
-// Download Bukti Foto Jurnal PKL (Satuan & Bulk ZIP untuk Print)
-Route::get('/pkl-journals/download-photos-bulk', [PklJournalPhotoController::class, 'downloadBulk'])
-    ->middleware(['auth'])
-    ->name('pkl-journals.download-photos-bulk');
+    // Download Bukti Foto Jurnal PKL (Satuan & Bulk ZIP untuk Print)
+    Route::get('/pkl-journals/download-photos-bulk', [PklJournalPhotoController::class, 'downloadBulk'])
+        ->name('pkl-journals.download-photos-bulk');
 
-Route::get('/pkl-journals/{pklJournal}/download-photo', [PklJournalPhotoController::class, 'download'])
-    ->middleware(['auth'])
-    ->name('pkl-journals.download-photo');
+    Route::get('/pkl-journals/{pklJournal}/download-photo', [PklJournalPhotoController::class, 'download'])
+        ->name('pkl-journals.download-photo');
 
-// Export Jurnal PKL Bulanan (PDF/Print & Excel) - PKL-01
-Route::get('/pkl-journals/export-monthly-print', [PklJournalExportController::class, 'printMonthly'])
-    ->middleware(['auth'])
-    ->name('pkl-journals.export-monthly-print');
+    // Export Jurnal PKL Bulanan (PDF/Print & Excel) - PKL-01
+    Route::get('/pkl-journals/export-monthly-print', [PklJournalExportController::class, 'printMonthly'])
+        ->name('pkl-journals.export-monthly-print');
 
-Route::get('/pkl-journals/export-monthly-excel', [PklJournalExportController::class, 'exportMonthlyExcel'])
-    ->middleware(['auth'])
-    ->name('pkl-journals.export-monthly-excel');
+    Route::get('/pkl-journals/export-monthly-excel', [PklJournalExportController::class, 'exportMonthlyExcel'])
+        ->name('pkl-journals.export-monthly-excel');
 
-// Download Template Laporan Akhir PKL (Auto-Fill Biodata Siswa & DUDI) - PKL-18
-Route::get('/pkl/report-template/download', [PklJournalExportController::class, 'downloadReportTemplate'])
-    ->middleware(['auth'])
-    ->name('pkl.report-template.download');
+    // Download Template Laporan Akhir PKL (Auto-Fill Biodata Siswa & DUDI) - PKL-18
+    Route::get('/pkl/report-template/download', [PklJournalExportController::class, 'downloadReportTemplate'])
+        ->name('pkl.report-template.download');
 
-// Cetak Raport PKL Industri (PDF/Print) - PKL-10
-Route::get('/pkl-assessments/{pklAssessment}/print', [PklAssessmentPrintController::class, 'print'])
-    ->middleware(['auth'])
-    ->name('pkl-assessments.print');
+    // Cetak Raport PKL Industri (PDF/Print) - PKL-10
+    Route::get('/pkl-assessments/{pklAssessment}/print', [PklAssessmentPrintController::class, 'print'])
+        ->name('pkl-assessments.print');
+});

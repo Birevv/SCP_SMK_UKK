@@ -581,4 +581,34 @@ class PklSecurityAuditTest extends TestCase
             @unlink($tmpXlsx);
         }
     }
+
+    public function test_sec_08_pkl_web_routes_enforce_idle_timeout_and_disable_browser_cache(): void
+    {
+        $student = $this->createUser('Siswa', 'siswa_sec08');
+
+        // 1. Sesi aktif mendapatkan header Cache-Control: no-store
+        $okRes = $this->actingAs($student, 'web')
+            ->get(route('pkl-journals.export-monthly-print', ['month' => 12, 'year' => 2026]));
+
+        $okRes->assertOk();
+        $this->assertStringContainsString('no-store', (string) $okRes->headers->get('Cache-Control'));
+
+        // 2. Sesi idle > 60 menit pada route print otomatis logout & redirect ke login
+        $this->actingAs($student, 'web')
+            ->withSession(['last_activity_at' => now()->subMinutes(90)->timestamp])
+            ->get(route('pkl-journals.export-monthly-print', ['month' => 12, 'year' => 2026]))
+            ->assertRedirect();
+
+        $this->assertGuest('web');
+
+        // 3. Sesi idle > 60 menit pada AJAX upload mengembalikan 401 JSON
+        $this->actingAs($student, 'web')
+            ->withSession(['last_activity_at' => now()->subMinutes(90)->timestamp])
+            ->postJson(route('admin.journals.upload-realtime-photo'), [
+                'photo_base64' => self::VALID_1X1_PNG_BASE64,
+                'folder' => 'pkl_journal_photos',
+            ])
+            ->assertUnauthorized()
+            ->assertJsonPath('session_expired', true);
+    }
 }

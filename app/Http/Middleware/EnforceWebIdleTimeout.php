@@ -23,6 +23,14 @@ class EnforceWebIdleTimeout
                 $request->session()->invalidate();
                 $request->session()->regenerateToken();
 
+                if ($request->expectsJson()) {
+                    return response()->json([
+                        'success' => false,
+                        'session_expired' => true,
+                        'message' => 'Sesi Anda telah berakhir karena tidak ada aktivitas. Silakan login kembali.',
+                    ], 401);
+                }
+
                 Notification::make()
                     ->warning()
                     ->title('Sesi Berakhir')
