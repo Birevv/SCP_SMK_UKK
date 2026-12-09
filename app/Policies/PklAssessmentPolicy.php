@@ -66,8 +66,8 @@ class PklAssessmentPolicy
             return $placement !== null && $authUser->managedDudis()->whereKey($placement->dudi_id)->exists();
         }
 
-        if ($authUser->isPklSupervisor() && $placement && $placement->supervisor_teacher_id === $authUser->id) {
-            return true;
+        if ($authUser->isPklSupervisor()) {
+            return $placement !== null && $placement->supervisor_teacher_id === $authUser->id;
         }
 
         if ($authUser->hasRole('Siswa') || $authUser->role?->name === 'Siswa') {
@@ -105,8 +105,9 @@ class PklAssessmentPolicy
             return true;
         }
 
-        if ($authUser->isIndustryMentor() && $assessment->placement) {
-            return $authUser->managedDudis()->whereKey($assessment->placement->dudi_id)->exists();
+        if ($authUser->isIndustryMentor()) {
+            return $assessment->placement !== null
+                && $authUser->managedDudis()->whereKey($assessment->placement->dudi_id)->exists();
         }
 
         if (PermissionHelper::exists('Update:PklAssessment')) {

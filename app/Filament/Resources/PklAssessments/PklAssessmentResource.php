@@ -56,12 +56,39 @@ class PklAssessmentResource extends Resource
             return null;
         }
 
-        return PklPlacement::with([
+        /** @var User|null $user */
+        $user = Auth::user();
+        if (! $user) {
+            return null;
+        }
+
+        $query = PklPlacement::with([
             'student.classroom.major',
             'student.classroom.classLevel',
             'dudi',
             'supervisorTeacher',
-        ])->find($id);
+        ])->whereKey($id);
+
+        $isAdmin = $user->hasAnyRole(['Super Admin', 'Waka Kurikulum'])
+            || in_array($user->role?->name, ['Super Admin', 'Waka Kurikulum'], true);
+
+        if (! $isAdmin) {
+            if ($user->isIndustryMentor()) {
+                $dudiIds = $user->managedDudis()->pluck('id')->all();
+                if (empty($dudiIds)) {
+                    return null;
+                }
+                $query->whereIn('dudi_id', $dudiIds);
+            } elseif ($user->isPklSupervisor()) {
+                $query->where('supervisor_teacher_id', $user->id);
+            } elseif ($user->hasRole('Siswa') || $user->role?->name === 'Siswa') {
+                $query->where('student_id', $user->id);
+            } else {
+                return null;
+            }
+        }
+
+        return $query->first();
     }
 
     public static function shouldRegisterNavigation(): bool
@@ -104,8 +131,7 @@ class PklAssessmentResource extends Resource
         }
 
         if ($user->hasAnyRole(['Super Admin', 'Waka Kurikulum'])
-            || in_array($user->role?->name, ['Super Admin', 'Waka Kurikulum'], true)
-            || $user->can('ViewAny:PklAssessment')) {
+            || in_array($user->role?->name, ['Super Admin', 'Waka Kurikulum'], true)) {
             return $query;
         }
 
@@ -201,6 +227,31 @@ class PklAssessmentResource extends Resource
                                 $set('instructor_name', $placement?->dudi?->contact_person ?: null);
                             })
                             ->required()
+                            ->unique(
+                                table: PklAssessment::class,
+                                column: 'pkl_placement_id',
+                                ignoreRecord: true
+                            )
+                            ->validationMessages([
+                                'unique' => 'Nilai Raport PKL untuk penempatan siswa ini sudah pernah diinput.',
+                            ])
+                            ->rule(fn (): \Closure => function (string $attribute, mixed $value, \Closure $fail): void {
+                                $placement = PklPlacement::find((int) $value);
+                                if (! $placement || $placement->status === 'Dibatalkan') {
+                                    $fail('Penempatan PKL tidak valid atau sudah dibatalkan.');
+
+                                    return;
+                                }
+
+                                /** @var User|null $user */
+                                $user = Auth::user();
+                                if ($user && $user->isIndustryMentor()) {
+                                    $allowed = $user->managedDudis()->whereKey($placement->dudi_id)->exists();
+                                    if (! $allowed) {
+                                        $fail('Anda tidak memiliki izin menilai siswa dari DUDI lain.');
+                                    }
+                                }
+                            })
                             ->disabledOn('edit')
                             ->columnSpanFull(),
 
