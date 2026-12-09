@@ -105,7 +105,7 @@ Route::get('/attendance-report/export-excel', [AttendanceReportExportController:
 
 // Upload Foto Realtime Jurnal Mengajar
 Route::post('/journals/upload-realtime-photo', [JournalPhotoUploadController::class, 'upload'])
-    ->middleware(['auth'])
+    ->middleware(['auth', 'throttle:30,1'])
     ->name('admin.journals.upload-realtime-photo');
 
 // Download Bukti Foto Jurnal PKL (Satuan & Bulk ZIP untuk Print)

@@ -168,7 +168,7 @@ class RealtimePhotoCaptureTest extends TestCase
         $teacher = User::factory()->create(['role_id' => $superAdminRole->id]);
         $teacher->assignRole('Super Admin');
 
-        $base64Image = 'data:image/jpeg;base64,'.base64_encode('fake-image-bytes');
+        $base64Image = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
 
         $response = $this->actingAs($teacher)
             ->postJson(route('admin.journals.upload-realtime-photo'), [

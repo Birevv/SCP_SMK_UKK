@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -16,9 +18,21 @@ class JournalPhotoUploadController extends Controller
     public function upload(Request $request): JsonResponse
     {
         try {
-            $folder = $request->input('folder', 'journal_photos');
+            $folder = (string) $request->input('folder', 'journal_photos');
             if (! in_array($folder, ['journal_photos', 'pkl_journal_photos', 'leave_attachments'], true)) {
-                $folder = 'journal_photos';
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Folder tujuan unggahan tidak valid.',
+                ], 422);
+            }
+
+            /** @var User|null $user */
+            $user = Auth::user();
+            if (! $user || ! $this->canUploadToFolder($user, $folder)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Anda tidak memiliki izin mengunggah berkas ke folder ini.',
+                ], 403);
             }
 
             $isLeaveAttachment = $folder === 'leave_attachments';
@@ -35,20 +49,18 @@ class JournalPhotoUploadController extends Controller
                 ?? $request->file('file');
 
             if ($request->has('photo_base64') && ! empty($request->input('photo_base64'))) {
-                $base64Data = (string) $request->input('photo_base64');
-                $extension = 'jpg';
+                $base64Data = trim((string) $request->input('photo_base64'));
 
-                // Extract mime and data
-                if (preg_match('/^data:image\/(\w+);base64,/', $base64Data, $type)) {
-                    $mimeExt = strtolower($type[1]);
-                    if (in_array($mimeExt, ['png', 'webp', 'jpeg', 'jpg'], true)) {
-                        $extension = $mimeExt === 'jpeg' ? 'jpg' : $mimeExt;
-                    }
-                    $base64Data = substr($base64Data, strpos($base64Data, ',') + 1);
+                if (! preg_match('/^data:image\/(png|webp|jpeg|jpg);base64,/', $base64Data)) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Format gambar realtime harus berupa JPG, PNG, atau WEBP.',
+                    ], 422);
                 }
 
-                $decodedData = base64_decode($base64Data, true);
-                if ($decodedData === false) {
+                $base64Payload = substr($base64Data, strpos($base64Data, ',') + 1);
+                $decodedData = base64_decode($base64Payload, true);
+                if ($decodedData === false || $decodedData === '') {
                     return response()->json([
                         'success' => false,
                         'message' => 'Format gambar realtime tidak valid.',
@@ -63,30 +75,63 @@ class JournalPhotoUploadController extends Controller
                     ], 422);
                 }
 
+                $imageInfo = @getimagesizefromstring($decodedData);
+                $detectedMime = is_array($imageInfo) ? ($imageInfo['mime'] ?? null) : null;
+                $extension = $this->resolveSafeExtensionFromMime($detectedMime, false);
+
+                if (! $extension) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Konten berkas bukan gambar valid (JPG, PNG, atau WEBP).',
+                    ], 422);
+                }
+
                 $filename = $prefix.now()->format('Ymd_His').'_'.Str::random(10).'.'.$extension;
                 $storagePath = $folder.'/'.$filename;
 
                 Storage::disk('public')->put($storagePath, $decodedData);
-                $mimeType = 'image/'.($extension === 'jpg' ? 'jpeg' : $extension);
+                $mimeType = (string) $detectedMime;
             } elseif ($filePayload) {
                 $allowedMimes = $isLeaveAttachment
                     ? ['jpg', 'jpeg', 'png', 'webp', 'pdf']
                     : ['jpg', 'jpeg', 'png', 'webp'];
+                $allowedCsv = implode(',', $allowedMimes);
 
                 $request->validate([
-                    'photo' => 'sometimes|file|mimes:'.implode(',', $allowedMimes).'|max:'.$maxKb,
-                    'attachment_photo' => 'sometimes|file|mimes:'.implode(',', $allowedMimes).'|max:'.$maxKb,
-                    'file' => 'sometimes|file|mimes:'.implode(',', $allowedMimes).'|max:'.$maxKb,
+                    'photo' => "sometimes|file|mimes:{$allowedCsv}|extensions:{$allowedCsv}|max:{$maxKb}",
+                    'attachment_photo' => "sometimes|file|mimes:{$allowedCsv}|extensions:{$allowedCsv}|max:{$maxKb}",
+                    'file' => "sometimes|file|mimes:{$allowedCsv}|extensions:{$allowedCsv}|max:{$maxKb}",
                 ], [
                     'mimes' => 'Format berkas harus berupa '.strtoupper(implode(', ', $allowedMimes)).'.',
+                    'extensions' => 'Ekstensi berkas harus berupa '.strtoupper(implode(', ', $allowedMimes)).'.',
                     'max' => "Ukuran berkas maksimal {$maxKb} KB.",
                 ]);
 
-                $extension = strtolower($filePayload->getClientOriginalExtension() ?: 'jpg');
+                $detectedMime = $filePayload->getMimeType();
+                $extension = $this->resolveSafeExtensionFromMime($detectedMime, $isLeaveAttachment);
+
+                if (! $extension) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Format berkas tidak diizinkan.',
+                    ], 422);
+                }
+
+                if ($extension !== 'pdf') {
+                    $realPath = $filePayload->getRealPath();
+                    $imageInfo = $realPath ? @getimagesize($realPath) : false;
+                    if (! is_array($imageInfo)) {
+                        return response()->json([
+                            'success' => false,
+                            'message' => 'Konten berkas bukan gambar yang valid.',
+                        ], 422);
+                    }
+                }
+
                 $filename = $prefix.now()->format('Ymd_His').'_'.Str::random(10).'.'.$extension;
                 $storagePath = $filePayload->storeAs($folder, $filename, 'public');
                 $size = $filePayload->getSize();
-                $mimeType = $filePayload->getMimeType() ?: 'image/jpeg';
+                $mimeType = (string) $detectedMime;
             } else {
                 return response()->json([
                     'success' => false,
@@ -115,9 +160,38 @@ class JournalPhotoUploadController extends Controller
 
             return response()->json([
                 'success' => false,
-                'message' => 'Gagal memproses berkas: '.$e->getMessage(),
+                'message' => 'Gagal memproses berkas. Silakan coba lagi.',
             ], 500);
         }
+    }
+
+    protected function canUploadToFolder(User $user, string $folder): bool
+    {
+        $roleName = $user->role?->name;
+
+        if ($user->hasRole('Super Admin') || $roleName === 'Super Admin') {
+            return true;
+        }
+
+        return match ($folder) {
+            'journal_photos' => $user->hasAnyRole(['Waka Kurikulum', 'Guru', 'Wali Kelas', 'Guru BK'])
+                || in_array($roleName, ['Waka Kurikulum', 'Guru', 'Wali Kelas', 'Guru BK'], true),
+            'pkl_journal_photos' => $user->hasRole('Siswa') || $roleName === 'Siswa',
+            'leave_attachments' => $user->hasAnyRole(['Waka Kurikulum', 'Wali Kelas', 'Guru BK', 'Siswa'])
+                || in_array($roleName, ['Waka Kurikulum', 'Wali Kelas', 'Guru BK', 'Siswa'], true),
+            default => false,
+        };
+    }
+
+    protected function resolveSafeExtensionFromMime(?string $mime, bool $allowPdf): ?string
+    {
+        return match ($mime) {
+            'image/jpeg', 'image/pjpeg' => 'jpg',
+            'image/png' => 'png',
+            'image/webp' => 'webp',
+            'application/pdf' => $allowPdf ? 'pdf' : null,
+            default => null,
+        };
     }
 
     protected function formatBytes(int $bytes): string

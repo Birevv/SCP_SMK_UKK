@@ -81,7 +81,7 @@ class CameraIntegrationTest extends TestCase
      */
     public function test_tc_cam_01_capture_photo_with_environment_mode(): void
     {
-        $base64Image = 'data:image/jpeg;base64,'.base64_encode('fake-jpeg-camera-rear-stream');
+        $base64Image = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
 
         $response = $this->actingAs($this->teacher)
             ->postJson(route('admin.journals.upload-realtime-photo'), [
@@ -103,7 +103,7 @@ class CameraIntegrationTest extends TestCase
     public function test_tc_cam_02_switch_camera_facing_modes(): void
     {
         // Komponen blade mendukung properti defaultFacingMode dan switchFacingMode
-        $base64Front = 'data:image/jpeg;base64,'.base64_encode('fake-front-camera-selfie');
+        $base64Front = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
 
         $response = $this->actingAs($this->teacher)
             ->postJson(route('admin.journals.upload-realtime-photo'), [
@@ -143,14 +143,14 @@ class CameraIntegrationTest extends TestCase
      */
     public function test_tc_cam_04_retake_photo_before_submit(): void
     {
-        $photo1 = 'data:image/jpeg;base64,'.base64_encode('photo-1-blur');
+        $photo1 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
         $resp1 = $this->actingAs($this->teacher)->postJson(route('admin.journals.upload-realtime-photo'), [
             'photo_base64' => $photo1,
             'folder' => 'journal_photos',
         ]);
         $path1 = $resp1->json('path');
 
-        $photo2 = 'data:image/jpeg;base64,'.base64_encode('photo-2-crisp-retake');
+        $photo2 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
         $resp2 = $this->actingAs($this->teacher)->postJson(route('admin.journals.upload-realtime-photo'), [
             'photo_base64' => $photo2,
             'folder' => 'journal_photos',
@@ -194,7 +194,7 @@ class CameraIntegrationTest extends TestCase
         $adminUser->assignRole('Super Admin');
 
         // 1. Upload foto kamera ke folder leave_attachments
-        $base64DoctorNote = 'data:image/jpeg;base64,'.base64_encode('surat-dokter-kamera-belakang');
+        $base64DoctorNote = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
 
         $uploadResp = $this->actingAs($this->student)
             ->postJson(route('admin.journals.upload-realtime-photo'), [
@@ -239,7 +239,7 @@ class CameraIntegrationTest extends TestCase
         $adminTeacher = User::factory()->create(['role_id' => $superAdminRole->id]);
         $adminTeacher->assignRole('Super Admin');
 
-        $base64Class = 'data:image/jpeg;base64,'.base64_encode('suasana-kelas-kbm');
+        $base64Class = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
 
         $uploadResp = $this->actingAs($adminTeacher)
             ->postJson(route('admin.journals.upload-realtime-photo'), [
@@ -318,7 +318,7 @@ class CameraIntegrationTest extends TestCase
             ->assertJsonPath('success', false);
 
         // 2. Normal leave attachment <= 2048 KB passes
-        $validFile = UploadedFile::fake()->create('valid_doc.jpg', 1500, 'image/jpeg');
+        $validFile = UploadedFile::fake()->image('valid_doc.jpg', 200, 200);
 
         $response2 = $this->actingAs($this->student)
             ->postJson(route('admin.journals.upload-realtime-photo'), [
