@@ -10,9 +10,45 @@ use App\Models\PklJournal;
 use App\Models\PklPlacement;
 use App\Models\User;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 
 class PklService
 {
+    /**
+     * Filter query AcademicEvent agar mencakup kategori PKL maupun event "PKL" yang tersimpan di kategori Kegiatan Siswa,
+     * serta mendukung target_grades null maupun array kosong [].
+     */
+    protected function applyPklEventFilter(Builder $query, ?string $grade = null, ?int $academicYearId = null): Builder
+    {
+        $query->where(function (Builder $q): void {
+            $q->where('category', AcademicEventCategory::PKL->value)
+                ->orWhere(function (Builder $sub): void {
+                    $sub->where('category', AcademicEventCategory::KEGIATAN_SISWA->value)
+                        ->where(function (Builder $t): void {
+                            $t->whereRaw('LOWER(TRIM(title)) = ?', ['pkl'])
+                                ->orWhereRaw('LOWER(title) LIKE ?', ['pelaksanaan pkl%'])
+                                ->orWhereRaw('LOWER(title) LIKE ?', ['%praktik kerja lapangan%']);
+                        });
+                });
+        });
+
+        if ($grade !== null) {
+            $query->where(function (Builder $q) use ($grade): void {
+                $q->whereNull('target_grades')
+                    ->orWhereJsonLength('target_grades', 0)
+                    ->orWhereJsonContains('target_grades', $grade);
+            });
+        }
+
+        if ($academicYearId !== null) {
+            $query->where(function (Builder $q) use ($academicYearId): void {
+                $q->where('academic_year_id', $academicYearId)
+                    ->orWhereNull('academic_year_id');
+            });
+        }
+
+        return $query;
+    }
     /**
      * Mengambil rentang tanggal PKL (mulai & selesai) dari Kalender Akademik untuk penempatan siswa.
      * Memprioritaskan event PKL di Kalender Akademik (rentang multi-hari maupun pasangan milestone Pelepasan-Penarikan),
@@ -37,15 +73,8 @@ class PklService
         }
 
         // 2. Cek rentang multi-hari PKL di Kalender Akademik (termasuk yang sudah selesai atau akan datang)
-        $multiDayEvent = AcademicEvent::query()
-            ->where('category', AcademicEventCategory::PKL->value)
+        $multiDayEvent = $this->applyPklEventFilter(AcademicEvent::query(), $grade)
             ->whereColumn('start_date', '<', 'end_date')
-            ->when($grade, function ($query) use ($grade) {
-                $query->where(function ($q) use ($grade) {
-                    $q->whereNull('target_grades')
-                        ->orWhereJsonContains('target_grades', $grade);
-                });
-            })
             ->orderByDesc('start_date')
             ->orderByDesc('id')
             ->first();
@@ -69,14 +98,7 @@ class PklService
         }
 
         // 4. Cek event PKL tunggal apa pun di Kalender Akademik (ambil tanggal paling awal & paling akhir)
-        $calendarEvents = AcademicEvent::query()
-            ->where('category', AcademicEventCategory::PKL->value)
-            ->when($grade, function ($query) use ($grade) {
-                $query->where(function ($q) use ($grade) {
-                    $q->whereNull('target_grades')
-                        ->orWhereJsonContains('target_grades', $grade);
-                });
-            })
+        $calendarEvents = $this->applyPklEventFilter(AcademicEvent::query(), $grade)
             ->orderBy('start_date')
             ->get();
 
@@ -91,6 +113,72 @@ class PklService
         return [
             'start_date' => $placement?->start_date?->copy(),
             'end_date' => $placement?->end_date?->copy(),
+        ];
+    }
+
+    /**
+     * Menentukan status jurnal harian siswa PKL pada tanggal tertentu berdasarkan Jurnal PKL dan Kalender Akademik.
+     *
+     * @return array{status: string, tone: 'success'|'warning'|'info'|'danger'|'gray', is_scheduled: bool}
+     */
+    public function resolveDailyJournalStatus(PklPlacement $placement, ?PklJournal $journal, Carbon $date): array
+    {
+        if ($journal) {
+            $tone = match ($journal->status) {
+                'Hadir' => 'success',
+                'Sakit', 'Izin' => 'warning',
+                default => 'gray',
+            };
+
+            return [
+                'status' => $journal->status,
+                'tone' => $tone,
+                'is_scheduled' => true,
+            ];
+        }
+
+        $targetDate = $date->copy()->startOfDay();
+        $student = $placement->student;
+        $grade = $student ? $this->getStudentGrade($student) : null;
+        $activeEvent = $this->getActivePklEventForGrade($grade, $targetDate, $placement->academic_year_id);
+
+        if (! $activeEvent) {
+            $period = $this->resolvePklPeriodForPlacement($placement);
+            if ($period['end_date'] && $targetDate->gt($period['end_date']->copy()->startOfDay())) {
+                return [
+                    'status' => 'PKL Selesai',
+                    'tone' => 'success',
+                    'is_scheduled' => false,
+                ];
+            }
+
+            return [
+                'status' => 'Belum Dimulai',
+                'tone' => 'info',
+                'is_scheduled' => false,
+            ];
+        }
+
+        if ($this->isHolidayExemptedForPkl($targetDate, $grade, $placement->academic_year_id)) {
+            return [
+                'status' => 'Libur',
+                'tone' => 'info',
+                'is_scheduled' => false,
+            ];
+        }
+
+        if ($targetDate->isWeekend()) {
+            return [
+                'status' => 'Opsional',
+                'tone' => 'warning',
+                'is_scheduled' => false,
+            ];
+        }
+
+        return [
+            'status' => 'Belum Isi',
+            'tone' => 'danger',
+            'is_scheduled' => true,
         ];
     }
 
@@ -118,19 +206,8 @@ class PklService
         $resolvedYearId = $academicYearId ?? AcademicYear::getActiveId();
 
         // 1. Cek event PKL langsung yang rentang start_date..end_date-nya mencakup tanggal target
-        $directEvent = AcademicEvent::query()
-            ->where('category', AcademicEventCategory::PKL->value)
+        $directEvent = $this->applyPklEventFilter(AcademicEvent::query(), $grade, $resolvedYearId)
             ->forDateRange($targetDate, $targetDate)
-            ->where(function ($q) use ($grade) {
-                $q->whereNull('target_grades')
-                    ->orWhereJsonContains('target_grades', $grade);
-            })
-            ->when($resolvedYearId, function ($query) use ($resolvedYearId) {
-                $query->where(function ($q) use ($resolvedYearId) {
-                    $q->where('academic_year_id', $resolvedYearId)
-                        ->orWhereNull('academic_year_id');
-                });
-            })
             ->orderByRaw('CASE WHEN start_date < end_date THEN 0 ELSE 1 END')
             ->orderByDesc('id')
             ->first();
@@ -181,24 +258,9 @@ class PklService
      */
     public function getPairedPklRangesForGrade(?string $grade = null, ?int $academicYearId = null): array
     {
-        $query = AcademicEvent::query()
-            ->where('category', AcademicEventCategory::PKL->value)
+        $query = $this->applyPklEventFilter(AcademicEvent::query(), $grade, $academicYearId)
             ->orderBy('start_date')
             ->orderBy('id');
-
-        if ($grade !== null) {
-            $query->where(function ($q) use ($grade) {
-                $q->whereNull('target_grades')
-                    ->orWhereJsonContains('target_grades', $grade);
-            });
-        }
-
-        if ($academicYearId !== null) {
-            $query->where(function ($q) use ($academicYearId) {
-                $q->where('academic_year_id', $academicYearId)
-                    ->orWhereNull('academic_year_id');
-            });
-        }
 
         $events = $query->get();
         if ($events->count() < 2) {

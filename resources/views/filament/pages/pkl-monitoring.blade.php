@@ -1,4 +1,26 @@
 <x-filament-panels::page>
+    <style>
+        .scp-pct-info {
+            background: #eff6ff;
+            color: #1e40af;
+            border: 1px solid #bfdbfe;
+        }
+        .dark .scp-pct-info {
+            background: rgba(30, 64, 175, 0.28);
+            color: #bfdbfe;
+            border-color: rgba(96, 165, 250, 0.35);
+        }
+        .scp-pct-warning {
+            background: #fffbeb;
+            color: #92400e;
+            border: 1px solid #fde68a;
+        }
+        .dark .scp-pct-warning {
+            background: rgba(146, 64, 14, 0.28);
+            color: #fde68a;
+            border-color: rgba(251, 191, 36, 0.35);
+        }
+    </style>
     @php
         $monitoring = $this->monitoringData;
         $stats = $monitoring['stats'];
@@ -113,7 +135,15 @@
                                     <td>{{ $row['dudi_name'] }}</td>
                                     <td>{{ $row['supervisor_name'] }}</td>
                                     <td style="text-align: center; white-space: nowrap;">
-                                        <span class="scp-pct-badge {{ $row['has_filled'] ? 'scp-pct-success' : 'scp-pct-danger' }}">
+                                        @php
+                                            $badgeClass = match ($row['status_tone'] ?? ($row['has_filled'] ? 'success' : 'danger')) {
+                                                'success' => 'scp-pct-success',
+                                                'warning' => 'scp-pct-warning',
+                                                'info' => 'scp-pct-info',
+                                                default => 'scp-pct-danger',
+                                            };
+                                        @endphp
+                                        <span class="scp-pct-badge {{ $badgeClass }}">
                                             {{ $row['status'] }}
                                         </span>
                                     </td>
@@ -157,7 +187,15 @@
                                     <span class="text-xs font-bold text-gray-400">#{{ $index + 1 }}</span>
                                     <span class="font-semibold text-xs text-gray-900 dark:text-white">{{ $row['student_name'] }}</span>
                                 </div>
-                                <span class="scp-pct-badge {{ $row['has_filled'] ? 'scp-pct-success' : 'scp-pct-danger' }}">
+                                @php
+                                    $mobileBadgeClass = match ($row['status_tone'] ?? ($row['has_filled'] ? 'success' : 'danger')) {
+                                        'success' => 'scp-pct-success',
+                                        'warning' => 'scp-pct-warning',
+                                        'info' => 'scp-pct-info',
+                                        default => 'scp-pct-danger',
+                                    };
+                                @endphp
+                                <span class="scp-pct-badge {{ $mobileBadgeClass }}">
                                     {{ $row['status'] }}
                                 </span>
                             </div>

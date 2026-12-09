@@ -8,6 +8,7 @@ use App\Models\PklAssessment;
 use App\Models\PklJournal;
 use App\Models\PklPlacement;
 use App\Models\User;
+use App\Services\PklService;
 use Carbon\Carbon;
 use Filament\Facades\Filament;
 use Filament\Widgets\StatsOverviewWidget as BaseWidget;
@@ -49,18 +50,30 @@ class DudiStatsWidget extends BaseWidget
         $today = Carbon::today('Asia/Jakarta');
 
         $placements = PklPlacement::query()
+            ->with(['student.classroom.classLevel'])
             ->whereIn('dudi_id', $dudiIds)
             ->where('status', '!=', 'Dibatalkan')
-            ->get(['id', 'student_id', 'status']);
+            ->get();
 
-        $activeStudentIds = $placements
-            ->where('status', 'Aktif')
+        $activePlacements = $placements->where('status', 'Aktif');
+        $activeStudentIds = $activePlacements
             ->pluck('student_id')
             ->unique()
             ->values()
             ->all();
 
         $placementIds = $placements->pluck('id')->all();
+
+        $pklService = app(PklService::class);
+        $scheduledTodayCount = $activePlacements->filter(function (PklPlacement $placement) use ($pklService, $today): bool {
+            if (! $placement->student) {
+                return false;
+            }
+
+            $grade = $pklService->getStudentGrade($placement->student);
+
+            return $pklService->getActivePklEventForGrade($grade, $today, $placement->academic_year_id) !== null;
+        })->count();
 
         $journalsToday = ! empty($activeStudentIds)
             ? PklJournal::whereIn('student_id', $activeStudentIds)
@@ -91,10 +104,10 @@ class DudiStatsWidget extends BaseWidget
                 ->descriptionIcon('heroicon-o-building-office-2')
                 ->color('primary'),
 
-            Stat::make('Jurnal Hari Ini', $journalsToday.'/'.count($activeStudentIds))
-                ->description('Siswa sudah mengisi jurnal hari ini')
+            Stat::make('Jurnal Hari Ini', $scheduledTodayCount > 0 ? $journalsToday.'/'.count($activeStudentIds) : 'Belum Dimulai')
+                ->description($scheduledTodayCount > 0 ? 'Siswa sudah mengisi jurnal hari ini' : 'Tidak ada jadwal PKL aktif hari ini')
                 ->descriptionIcon('heroicon-o-clipboard-document-check')
-                ->color($journalsToday >= count($activeStudentIds) && count($activeStudentIds) > 0 ? 'success' : 'info')
+                ->color($scheduledTodayCount === 0 ? 'gray' : ($journalsToday >= count($activeStudentIds) && count($activeStudentIds) > 0 ? 'success' : 'info'))
                 ->url(PklJournalResource::getUrl('index')),
 
             Stat::make('Menunggu Validasi', $pendingValidationCount)

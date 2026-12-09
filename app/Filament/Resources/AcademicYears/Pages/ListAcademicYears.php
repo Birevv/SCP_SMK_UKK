@@ -266,7 +266,7 @@ class ListAcademicYears extends ListRecords
             if ($categoryEnum === AcademicEventCategory::UKK) {
                 $this->eventTargetGrades = ['XII'];
             } elseif ($categoryEnum === AcademicEventCategory::PKL) {
-                $this->eventTargetGrades = ['XI', 'XII'];
+                $this->eventTargetGrades = ['XII'];
             }
         }
     }
@@ -409,7 +409,7 @@ class ListAcademicYears extends ListRecords
                             if ($cat === AcademicEventCategory::UKK) {
                                 $set('target_grades', ['XII']);
                             } elseif ($cat === AcademicEventCategory::PKL) {
-                                $set('target_grades', ['XI', 'XII']);
+                                $set('target_grades', ['XII']);
                             }
                         }
                     }),

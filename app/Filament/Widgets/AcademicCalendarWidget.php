@@ -251,7 +251,7 @@ class AcademicCalendarWidget extends FullCalendarWidget
                         if ($cat === AcademicEventCategory::UKK) {
                             $set('target_grades', ['XII']);
                         } elseif ($cat === AcademicEventCategory::PKL) {
-                            $set('target_grades', ['XI', 'XII']);
+                            $set('target_grades', ['XII']);
                         }
                     }
                 }),

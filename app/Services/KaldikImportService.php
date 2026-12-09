@@ -640,7 +640,7 @@ class KaldikImportService
             if (! empty($gradesA) && ! empty($gradesB)) {
                 $targetGrades = array_values(array_intersect($gradesA, $gradesB));
             } else {
-                $targetGrades = $gradesA ?? $gradesB ?? ['XI', 'XII'];
+                $targetGrades = $gradesA ?? $gradesB ?? ['XII'];
             }
 
             $startDateCarbon = Carbon::parse($startDateStr);
@@ -917,7 +917,7 @@ class KaldikImportService
         // E. PKL (Praktik Kerja Lapangan)
         elseif (preg_match('/(\bpkl\b|praktik kerja|pelepasan.*pkl|penyerahan.*pkl|penerjunan.*pkl|penarikan.*pkl)/i', $lowerTitle)) {
             $category = AcademicEventCategory::PKL->value;
-            $targetGrades = $targetGrades ?? ['XI', 'XII'];
+            $targetGrades = $targetGrades ?? ['XII'];
             $isHoliday = false;
             $disableKbm = true;
             $requiresAttendance = false;

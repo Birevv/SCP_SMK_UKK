@@ -527,11 +527,129 @@ class PklPhase4ReportingSecurityTest extends TestCase
         Livewire::test(DudiStatsWidget::class)
             ->assertSee('Siswa PKL Aktif')
             ->assertSee('PT Widget Utama')
+            ->assertSee('Belum Dimulai')
             ->assertSee('Raport PKL Dinilai');
 
         Livewire::test(DudiStudentsWidget::class)
             ->assertSee('Raka Pradana')
             ->assertSee('XII RPL 1')
+            ->assertSee('Belum Dimulai')
+            ->assertDontSee('Belum Isi')
             ->assertDontSee('Siswa DUDI Lain');
+
+        // Setelah ada jadwal PKL aktif di Kalender Akademik untuk hari ini, status menjadi Belum Isi
+        AcademicEvent::create([
+            'title' => 'Pelaksanaan PKL Aktif',
+            'category' => AcademicEventCategory::PKL,
+            'target_grades' => ['XII'],
+            'is_holiday' => false,
+            'disable_kbm' => true,
+            'requires_attendance' => false,
+            'start_date' => '2026-12-14',
+            'end_date' => '2027-04-23',
+            'is_all_day' => true,
+        ]);
+
+        Livewire::test(DudiStudentsWidget::class)
+            ->assertSee('Raka Pradana')
+            ->assertSee('Belum Isi');
+    }
+
+    public function test_pkl_monitoring_shows_belum_dimulai_when_no_calendar_schedule_today(): void
+    {
+        $classroom = $this->createGradeXIIClassroom();
+        $student = $this->createUserWithRole('Siswa', 'siswa_mon_cal', $classroom->id);
+        $student->update(['full_name' => 'Siswa Monitoring Kal']);
+
+        $waka = $this->createUserWithRole('Waka Kurikulum', 'waka_mon_cal');
+        $dudi = Dudi::create(['name' => 'PT Monitoring Kal']);
+
+        PklPlacement::create([
+            'student_id' => $student->id,
+            'dudi_id' => $dudi->id,
+            'status' => 'Aktif',
+        ]);
+
+        $this->actingAs($waka);
+
+        // Sebelum ada jadwal PKL aktif di kalender -> status "Belum Dimulai"
+        Livewire::test(\App\Filament\Pages\PklMonitoring::class)
+            ->assertSee('Siswa Monitoring Kal')
+            ->assertSee('Belum Dimulai')
+            ->assertDontSeeHtml('scp-pct-danger');
+
+        // Setelah ada jadwal PKL aktif di kalender -> status "Belum Isi"
+        AcademicEvent::create([
+            'title' => 'Pelaksanaan PKL Aktif',
+            'category' => AcademicEventCategory::PKL,
+            'target_grades' => ['XII'],
+            'is_holiday' => false,
+            'disable_kbm' => true,
+            'requires_attendance' => false,
+            'start_date' => '2026-12-14',
+            'end_date' => '2027-04-23',
+            'is_all_day' => true,
+        ]);
+
+        Livewire::test(\App\Filament\Pages\PklMonitoring::class)
+            ->assertSee('Siswa Monitoring Kal')
+            ->assertSeeHtml('scp-pct-danger')
+            ->assertSee('Belum Isi');
+    }
+
+    public function test_weekend_pkl_journal_status_shows_opsional_and_updates_when_filled(): void
+    {
+        // Sabtu, 19 Desember 2026
+        Carbon::setTestNow(Carbon::parse('2026-12-19 10:00:00', 'Asia/Jakarta'));
+
+        AcademicEvent::create([
+            'title' => 'Pelaksanaan PKL Aktif',
+            'category' => AcademicEventCategory::PKL,
+            'target_grades' => ['XII'],
+            'is_holiday' => false,
+            'disable_kbm' => true,
+            'requires_attendance' => false,
+            'start_date' => '2026-12-14',
+            'end_date' => '2027-04-23',
+            'is_all_day' => true,
+        ]);
+
+        $classroom = $this->createGradeXIIClassroom();
+        $student = $this->createUserWithRole('Siswa', 'siswa_sabtu_pkl', $classroom->id);
+        $student->update(['full_name' => 'Siswa Masuk Sabtu']);
+
+        $dudi = Dudi::create(['name' => 'PT Masuk Sabtu']);
+        $mentor = app(DudiAccountService::class)->ensureIndustryMentorAccount($dudi)['user'];
+
+        $placement = PklPlacement::create([
+            'student_id' => $student->id,
+            'dudi_id' => $dudi->id,
+            'status' => 'Aktif',
+        ]);
+
+        // Sebelum diisi pada hari Sabtu -> badge Opsional
+        $this->actingAs($mentor);
+        Livewire::test(DudiStudentsWidget::class)
+            ->assertSee('Siswa Masuk Sabtu')
+            ->assertSee('Opsional')
+            ->assertDontSee('Belum Isi');
+
+        // Setelah siswa mengisi jurnal pada hari Sabtu -> terganti status terisi (Hadir)
+        PklJournal::create([
+            'student_id' => $student->id,
+            'classroom_id' => $classroom->id,
+            'dudi_id' => $dudi->id,
+            'pkl_placement_id' => $placement->id,
+            'date' => '2026-12-19',
+            'status' => 'Hadir',
+            'work_mode' => 'WFO',
+            'workplace_name' => $dudi->name,
+            'activity_description' => 'Shift Sabtu di industri',
+        ]);
+
+        Livewire::test(DudiStudentsWidget::class)
+            ->assertSee('Siswa Masuk Sabtu')
+            ->assertSee('Hadir')
+            ->assertDontSee('Opsional');
     }
 }

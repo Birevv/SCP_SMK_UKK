@@ -192,8 +192,9 @@
                                 <td>
                                     @php
                                         $journalBadgeClass = match ($row['today_status']) {
-                                            'Hadir' => 'dudi-badge-success',
-                                            'Sakit', 'Izin' => 'dudi-badge-warning',
+                                            'Hadir', 'PKL Selesai' => 'dudi-badge-success',
+                                            'Sakit', 'Izin', 'Opsional' => 'dudi-badge-warning',
+                                            'Belum Dimulai', 'Libur' => 'dudi-badge-info',
                                             default => 'dudi-badge-gray',
                                         };
                                     @endphp

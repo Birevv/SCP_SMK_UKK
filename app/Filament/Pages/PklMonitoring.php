@@ -8,6 +8,7 @@ use App\Models\Dudi;
 use App\Models\PklJournal;
 use App\Models\PklPlacement;
 use App\Models\User;
+use App\Services\PklService;
 use BackedEnum;
 use Carbon\Carbon;
 use Filament\Forms\Components\DatePicker;
@@ -198,6 +199,8 @@ class PklMonitoring extends Page implements HasForms
 
         $rows = [];
         $filledCount = 0;
+        $targetDate = Carbon::parse($date, 'Asia/Jakarta');
+        $pklService = app(PklService::class);
 
         foreach ($placements as $placement) {
             $student = $placement->student;
@@ -220,13 +223,16 @@ class PklMonitoring extends Page implements HasForms
                 continue;
             }
 
+            $dailyStatus = $pklService->resolveDailyJournalStatus($placement, $journal, $targetDate);
+
             $rows[] = [
                 'student_name' => $student->full_name,
                 'classroom_name' => $student->classroom?->name ?? '-',
                 'dudi_name' => $placement->dudi?->name ?? '-',
                 'supervisor_name' => $placement->supervisorTeacher?->full_name ?? '-',
                 'has_filled' => $hasFilled,
-                'status' => $journal?->status ?? 'Belum Isi',
+                'status' => $dailyStatus['status'],
+                'status_tone' => $dailyStatus['tone'],
                 'work_mode' => $journal?->work_mode,
                 'validation_status' => $journal?->validation_status,
                 'activity_preview' => $journal?->activity_description,

@@ -150,18 +150,19 @@ CSV;
         $this->assertEquals('ukk', $ukk['category']);
         $this->assertEquals(['XII'], $ukk['target_grades']);
 
-        // 3. Penerjunan siswa PKL (target_grades: XI, XII) & rentang otomatis Pelaksanaan PKL
+        // 3. Penerjunan siswa PKL (target_grades: XII) & rentang otomatis Pelaksanaan PKL
         $pkl = $events->firstWhere('title', 'Penerjunan siswa PKL');
         $this->assertNotNull($pkl);
         $this->assertEquals('2026-12-14', $pkl['start_date']);
         $this->assertEquals('pkl', $pkl['category']);
-        $this->assertEquals(['XI', 'XII'], $pkl['target_grades']);
+        $this->assertEquals(['XII'], $pkl['target_grades']);
 
         $pklRange = $events->firstWhere('title', 'Pelaksanaan PKL');
         $this->assertNotNull($pklRange);
         $this->assertEquals('2026-12-14', $pklRange['start_date']);
         $this->assertEquals('2027-04-23', $pklRange['end_date']);
         $this->assertEquals('pkl', $pklRange['category']);
+        $this->assertEquals(['XII'], $pklRange['target_grades']);
 
         // 4. Hari Kemerdekaan RI ke-81 (requires_attendance: true)
         $kemerdekaan = $events->firstWhere('title', 'Hari Kemerdekaan RI ke-81');

@@ -93,6 +93,9 @@ class DudiStudentsWidget extends Widget
                 ? $period['start_date']->locale('id')->translatedFormat('d M Y').' - '.$period['end_date']->locale('id')->translatedFormat('d M Y')
                 : '-';
 
+            $dailyStatus = $pklService->resolveDailyJournalStatus($placement, $journal, $today);
+            $todayStatus = $dailyStatus['status'];
+
             $assessment = $placement->assessment;
 
             $rows[] = [
@@ -104,7 +107,7 @@ class DudiStudentsWidget extends Widget
                 'supervisor_name' => $placement->supervisorTeacher?->full_name ?? '-',
                 'period_text' => $periodText,
                 'placement_status' => $placement->status,
-                'today_status' => $journal?->status ?? 'Belum Isi',
+                'today_status' => $todayStatus,
                 'validation_status' => $journal?->validation_status,
                 'assessment_id' => $assessment?->id,
                 'final_score' => $assessment?->final_score,
