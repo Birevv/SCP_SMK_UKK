@@ -2,24 +2,30 @@
 
 namespace Tests\Feature;
 
+use App\Enums\AcademicEventCategory;
 use App\Filament\Resources\PklAssessments\Pages\CreatePklAssessment;
 use App\Filament\Resources\PklAssessments\Pages\ListPklAssessments;
 use App\Filament\Resources\PklAssessments\PklAssessmentResource;
+use App\Filament\Resources\PklJournals\Pages\EditPklJournal;
 use App\Filament\Resources\PklJournals\Pages\ListPklJournals;
 use App\Filament\Resources\PklPlacements\Pages\ListPklPlacements;
+use App\Models\AcademicEvent;
 use App\Models\ClassLevel;
 use App\Models\Classroom;
 use App\Models\Dudi;
 use App\Models\Major;
 use App\Models\PklAssessment;
+use App\Models\PklJournal;
 use App\Models\PklPlacement;
 use App\Models\Role;
 use App\Models\Rombel;
 use App\Models\User;
 use App\Services\DudiAccountService;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Laravel\Sanctum\Sanctum;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\PermissionRegistrar;
@@ -328,5 +334,88 @@ class PklSecurityAuditTest extends TestCase
         Livewire::test(ListPklAssessments::class)
             ->assertOk()
             ->assertDontSee('PT Kompetitor Rahasia B');
+    }
+
+    public function test_sec_04_student_cannot_tamper_student_id_or_workplace_name_on_journal_edit(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-15 10:00:00', 'Asia/Jakarta'));
+
+        try {
+            $level = ClassLevel::firstOrCreate(['name' => 'XII'], ['level' => 12]);
+            $major = Major::firstOrCreate(['code' => 'RPL'], ['name' => 'Rekayasa Perangkat Lunak']);
+            $rombel = Rombel::firstOrCreate(['number' => 1], ['name' => '1']);
+            $classroom = Classroom::create([
+                'name' => 'XII RPL 1',
+                'class_level_id' => $level->id,
+                'major_id' => $major->id,
+                'rombel_id' => $rombel->id,
+            ]);
+
+            AcademicEvent::create([
+                'title' => 'Pelaksanaan PKL',
+                'category' => AcademicEventCategory::PKL,
+                'target_grades' => ['XII'],
+                'is_holiday' => false,
+                'disable_kbm' => true,
+                'requires_attendance' => false,
+                'start_date' => '2026-12-14',
+                'end_date' => '2027-04-23',
+                'is_all_day' => true,
+            ]);
+
+            $studentA = $this->createUser('Siswa', 'siswa_sec04_a');
+            $studentA->update(['classroom_id' => $classroom->id]);
+
+            $studentB = $this->createUser('Siswa', 'siswa_sec04_b');
+            $studentB->update(['classroom_id' => $classroom->id]);
+
+            $dudi = Dudi::create(['name' => 'PT Resmi Penempatan A']);
+            $placement = PklPlacement::create([
+                'student_id' => $studentA->id,
+                'dudi_id' => $dudi->id,
+                'status' => 'Aktif',
+            ]);
+
+            $journal = PklJournal::create([
+                'student_id' => $studentA->id,
+                'classroom_id' => $classroom->id,
+                'dudi_id' => $dudi->id,
+                'pkl_placement_id' => $placement->id,
+                'date' => '2026-12-15',
+                'status' => 'Hadir',
+                'work_mode' => 'WFO',
+                'workplace_name' => $dudi->name,
+                'activity_description' => 'Kegiatan awal',
+            ]);
+
+            // 1. Web Filament EditPklJournal: manipulasi student_id & workplace_name harus diabaikan/dikunci
+            $this->actingAs($studentA);
+            Livewire::test(EditPklJournal::class, ['record' => $journal->getRouteKey()])
+                ->set('data.student_id', $studentB->id)
+                ->set('data.workplace_name', 'PT Palsu Hasil Tamper')
+                ->set('data.activity_description', 'Kegiatan revisi web')
+                ->call('save')
+                ->assertHasNoFormErrors();
+
+            $journal->refresh();
+            $this->assertSame($studentA->id, $journal->student_id);
+            $this->assertSame('PT Resmi Penempatan A', $journal->workplace_name);
+            $this->assertSame('Kegiatan revisi web', $journal->activity_description);
+
+            // 2. API PUT /api/student/pkl-journals/{id}: manipulasi workplace_name tetap dikunci ke DUDI penempatan
+            Sanctum::actingAs($studentA);
+            $this->putJson("/api/student/pkl-journals/{$journal->id}", [
+                'status' => 'Hadir',
+                'work_mode' => 'WFO',
+                'workplace_name' => 'PT Palsu API',
+                'activity_description' => 'Kegiatan revisi API',
+            ])
+                ->assertOk()
+                ->assertJsonPath('data.workplace_name', 'PT Resmi Penempatan A');
+
+            $this->assertSame('PT Resmi Penempatan A', $journal->fresh()->workplace_name);
+        } finally {
+            Carbon::setTestNow();
+        }
     }
 }

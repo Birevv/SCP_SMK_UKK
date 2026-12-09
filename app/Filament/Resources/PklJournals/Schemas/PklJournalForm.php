@@ -173,7 +173,14 @@ class PklJournalForm
                     ]),
 
                 Hidden::make('student_id')
-                    ->default(fn () => Auth::id()),
+                    ->default(fn () => Auth::id())
+                    ->dehydrated(function (): bool {
+                        /** @var User|null $user */
+                        $user = Auth::user();
+
+                        return $user !== null
+                            && ($user->hasRole('Super Admin') || $user->role?->name === 'Super Admin');
+                    }),
             ]);
     }
 }

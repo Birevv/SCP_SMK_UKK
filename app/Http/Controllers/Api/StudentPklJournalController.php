@@ -120,7 +120,14 @@ class StudentPklJournalController extends Controller
         }
 
         $data = $request->validated();
-        unset($data['date']);
+        unset($data['date'], $data['student_id']);
+
+        $lockedDudiName = $pklJournal->dudi?->name
+            ?? $student->activePklPlacement()->with('dudi')->first()?->dudi?->name;
+
+        if ($lockedDudiName) {
+            $data['workplace_name'] = $lockedDudiName;
+        }
 
         if (($data['status'] ?? $pklJournal->status) === 'Hadir') {
             $data['work_mode'] = $data['work_mode'] ?? $pklJournal->work_mode ?? 'WFO';
