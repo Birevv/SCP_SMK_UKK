@@ -8,6 +8,7 @@ use App\Filament\Resources\PklAssessments\Pages\ListPklAssessments;
 use App\Models\PklAssessment;
 use App\Models\PklPlacement;
 use App\Models\User;
+use App\Services\PklService;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
@@ -17,12 +18,13 @@ use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
-use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Fieldset;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
@@ -47,25 +49,19 @@ class PklAssessmentResource extends Resource
 
     protected static ?string $navigationLabel = 'Raport PKL';
 
-    /** @var array<int, PklPlacement|null> */
-    protected static array $placementCache = [];
-
-    protected static function resolvePlacementForForm(mixed $placementId): ?PklPlacement
+    public static function resolvePlacementForForm(mixed $placementId): ?PklPlacement
     {
         $id = is_numeric($placementId) ? (int) $placementId : null;
         if (! $id) {
             return null;
         }
 
-        if (! array_key_exists($id, static::$placementCache)) {
-            static::$placementCache[$id] = PklPlacement::with([
-                'student.classroom.major',
-                'dudi',
-                'supervisorTeacher',
-            ])->find($id);
-        }
-
-        return static::$placementCache[$id];
+        return PklPlacement::with([
+            'student.classroom.major',
+            'student.classroom.classLevel',
+            'dudi',
+            'supervisorTeacher',
+        ])->find($id);
     }
 
     public static function shouldRegisterNavigation(): bool
@@ -132,30 +128,37 @@ class PklAssessmentResource extends Resource
         $objectiveComponents = [];
 
         foreach (PklAssessment::LEARNING_OBJECTIVES as $objective) {
-            $objectiveComponents[] = Grid::make(12)
+            $objectiveComponents[] = Fieldset::make("Tujuan Pembelajaran {$objective['number']}")
                 ->schema([
-                    TextInput::make($objective['score_column'])
-                        ->label("TP {$objective['number']} - Skor (0-100)")
-                        ->numeric()
-                        ->minValue(0)
-                        ->maxValue(100)
-                        ->default(85)
-                        ->required()
-                        ->live(onBlur: true)
-                        ->columnSpan(['default' => 12, 'md' => 3]),
+                    Grid::make(12)
+                        ->schema([
+                            TextInput::make($objective['score_column'])
+                                ->label('Skor')
+                                ->suffix('/ 100')
+                                ->numeric()
+                                ->minValue(0)
+                                ->maxValue(100)
+                                ->default(85)
+                                ->required()
+                                ->live(onBlur: true)
+                                ->columnSpan(['default' => 12, 'md' => 3]),
 
-                    Textarea::make($objective['description_column'])
-                        ->label("{$objective['number']}. {$objective['title']}")
-                        ->placeholder('Dipindah dari lembar observasi PKL peserta didik...')
-                        ->rows(2)
-                        ->columnSpan(['default' => 12, 'md' => 9]),
-                ]);
+                            Textarea::make($objective['description_column'])
+                                ->label($objective['title'])
+                                ->placeholder('Keterangan')
+                                ->rows(2)
+                                ->columnSpan(['default' => 12, 'md' => 9]),
+                        ])
+                        ->columnSpanFull(),
+                ])
+                ->columnSpanFull();
         }
 
         return $schema
             ->components([
                 Section::make('Identitas Peserta Didik & Penempatan PKL')
-                    ->description('Data peserta didik, konsentrasi keahlian, tempat PKL, periode, dan nama pembimbing diisi otomatis dari Data Industri dan Data Penempatan PKL.')
+                    ->icon('heroicon-o-identification')
+                    ->description('Data peserta didik, konsentrasi keahlian, tempat PKL, tanggal PKL dari kalender akademik, dan nama pembimbing diisi otomatis.')
                     ->schema([
                         Select::make('pkl_placement_id')
                             ->label('Siswa & Penempatan PKL')
@@ -175,6 +178,7 @@ class PklAssessmentResource extends Resource
                                 }
 
                                 return $query->get()
+                                    ->sortBy(fn (PklPlacement $p) => mb_strtolower((string) ($p->student?->full_name ?? '')))
                                     ->mapWithKeys(function (PklPlacement $p): array {
                                         $studentName = $p->student?->full_name ?? 'Siswa';
                                         $className = $p->student?->classroom?->name;
@@ -189,68 +193,17 @@ class PklAssessmentResource extends Resource
                             })
                             ->searchable()
                             ->preload()
+                            ->optionsLimit(500)
                             ->live()
-                            ->afterStateUpdated(function ($state, Set $set, Get $get): void {
+                            ->afterStateUpdated(function ($state, Set $set): void {
                                 $placement = static::resolvePlacementForForm($state);
-                                if ($placement && blank($get('instructor_name')) && filled($placement->dudi?->contact_person)) {
-                                    $set('instructor_name', $placement->dudi->contact_person);
-                                }
+                                $set('instructor_name', $placement?->dudi?->contact_person ?: null);
                             })
                             ->required()
                             ->disabledOn('edit')
                             ->columnSpanFull(),
 
-                        Grid::make(['default' => 1, 'md' => 2])
-                            ->schema([
-                                TextEntry::make('auto_student_name')
-                                    ->label('Nama Peserta Didik')
-                                    ->state(fn (Get $get): string => static::resolvePlacementForForm($get('pkl_placement_id'))?->student?->full_name ?? '-'),
-
-                                TextEntry::make('auto_student_nisn')
-                                    ->label('NISN')
-                                    ->state(fn (Get $get): string => static::resolvePlacementForForm($get('pkl_placement_id'))?->student?->identity_number ?? '-'),
-
-                                TextEntry::make('auto_student_class')
-                                    ->label('Kelas')
-                                    ->state(fn (Get $get): string => static::resolvePlacementForForm($get('pkl_placement_id'))?->student?->classroom?->name ?? '-'),
-
-                                TextEntry::make('auto_program_keahlian')
-                                    ->label('Program Keahlian')
-                                    ->state(fn (Get $get): string => PklAssessment::resolveProgramKeahlian(
-                                        static::resolvePlacementForForm($get('pkl_placement_id'))?->student?->classroom?->major
-                                    )),
-
-                                TextEntry::make('auto_konsentrasi_keahlian')
-                                    ->label('Konsentrasi Keahlian')
-                                    ->state(fn (Get $get): string => static::resolvePlacementForForm($get('pkl_placement_id'))?->student?->classroom?->major?->name ?? '-'),
-
-                                TextEntry::make('auto_dudi_name')
-                                    ->label('Tempat PKL')
-                                    ->state(fn (Get $get): string => static::resolvePlacementForForm($get('pkl_placement_id'))?->dudi?->name ?? '-'),
-
-                                TextEntry::make('auto_pkl_dates')
-                                    ->label('Tanggal PKL')
-                                    ->state(function (Get $get): string {
-                                        $placement = static::resolvePlacementForForm($get('pkl_placement_id'));
-                                        if (! $placement?->start_date && ! $placement?->end_date) {
-                                            return '-';
-                                        }
-
-                                        $start = $placement->start_date
-                                            ? $placement->start_date->locale('id')->translatedFormat('d M Y')
-                                            : '-';
-                                        $end = $placement->end_date
-                                            ? $placement->end_date->locale('id')->translatedFormat('d M Y')
-                                            : '-';
-
-                                        return "Mulai: {$start} | Selesai: {$end}";
-                                    }),
-
-                                TextEntry::make('auto_supervisor_name')
-                                    ->label('Nama Pembimbing')
-                                    ->state(fn (Get $get): string => static::resolvePlacementForForm($get('pkl_placement_id'))?->supervisorTeacher?->full_name ?? '-'),
-                            ])
-                            ->visible(fn (Get $get): bool => filled($get('pkl_placement_id')))
+                        View::make('filament.resources.pkl-assessments.partials.placement-summary-card')
                             ->columnSpanFull(),
 
                         TextInput::make('instructor_name')
@@ -264,47 +217,18 @@ class PklAssessmentResource extends Resource
                     ->columnSpanFull(),
 
                 Section::make('Penilaian Tujuan Pembelajaran PKL')
-                    ->description('Masukkan skor (0-100) dan deskripsi capaian untuk setiap tujuan pembelajaran berdasarkan lembar observasi PKL peserta didik.')
+                    ->icon('heroicon-o-clipboard-document-check')
+                    ->description('Masukkan skor (0-100) dan keterangan capaian untuk setiap tujuan pembelajaran berdasarkan lembar observasi PKL peserta didik.')
                     ->schema([
                         ...$objectiveComponents,
 
-                        Grid::make(['default' => 1, 'md' => 2])
-                            ->schema([
-                                TextEntry::make('preview_final_score')
-                                    ->label('Rata-Rata Skor (Otomatis)')
-                                    ->state(function (Get $get): string {
-                                        $scores = [
-                                            (int) ($get('discipline_score') ?? 0),
-                                            (int) ($get('teamwork_score') ?? 0),
-                                            (int) ($get('initiative_score') ?? 0),
-                                            (int) ($get('responsibility_score') ?? 0),
-                                            (int) ($get('technical_score') ?? 0),
-                                        ];
-
-                                        return number_format(round(array_sum($scores) / count($scores), 2), 2);
-                                    }),
-
-                                TextEntry::make('preview_predicate')
-                                    ->label('Predikat (Otomatis)')
-                                    ->state(function (Get $get): string {
-                                        $scores = [
-                                            (int) ($get('discipline_score') ?? 0),
-                                            (int) ($get('teamwork_score') ?? 0),
-                                            (int) ($get('initiative_score') ?? 0),
-                                            (int) ($get('responsibility_score') ?? 0),
-                                            (int) ($get('technical_score') ?? 0),
-                                        ];
-
-                                        $avg = round(array_sum($scores) / count($scores), 2);
-
-                                        return PklAssessment::resolvePredicate($avg);
-                                    }),
-                            ])
+                        View::make('filament.resources.pkl-assessments.partials.score-summary-bar')
                             ->columnSpanFull(),
                     ])
                     ->columnSpanFull(),
 
                 Section::make('Catatan dari Pembimbing Dunia Kerja')
+                    ->icon('heroicon-o-chat-bubble-bottom-center-text')
                     ->schema([
                         Textarea::make('industry_notes')
                             ->label('Catatan')

@@ -9,11 +9,88 @@ use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Forms\Components\Select;
 use Filament\Resources\Pages\ListRecords;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 
 class ListPklJournals extends ListRecords
 {
     protected static string $resource = PklJournalResource::class;
+
+    /**
+     * Daftar siswa PKL yang berhak dipilih untuk Export Jurnal Bulanan sesuai peran pengguna.
+     *
+     * @return array<int, string>
+     */
+    public static function getExportablePklStudentOptions(?User $user): array
+    {
+        if (! $user) {
+            return [];
+        }
+
+        $isAdmin = $user->hasAnyRole(['Super Admin', 'Waka Kurikulum'])
+            || in_array($user->role?->name, ['Super Admin', 'Waka Kurikulum'], true);
+
+        $formatStudents = static fn (Builder $query): array => $query
+            ->with('classroom')
+            ->orderBy('full_name')
+            ->get()
+            ->mapWithKeys(function (User $student): array {
+                $className = $student->classroom?->name;
+
+                return [
+                    $student->id => $className
+                        ? "{$student->full_name} ({$className})"
+                        : $student->full_name,
+                ];
+            })
+            ->all();
+
+        $onlyPklStudents = static function (Builder $query): void {
+            $query->where(function (Builder $sub): void {
+                $sub->whereHas('pklPlacements', fn (Builder $p) => $p->where('status', '!=', 'Dibatalkan'))
+                    ->orWhereHas('pklJournals');
+            });
+        };
+
+        if ($isAdmin) {
+            return $formatStudents(
+                User::whereHas('role', fn (Builder $q) => $q->where('name', 'Siswa'))
+                    ->tap($onlyPklStudents)
+            );
+        }
+
+        if ($user->isIndustryMentor()) {
+            $dudiIds = $user->managedDudis()->pluck('id')->all();
+            $studentIds = PklPlacement::whereIn('dudi_id', $dudiIds)
+                ->where('status', '!=', 'Dibatalkan')
+                ->pluck('student_id')
+                ->unique()
+                ->all();
+
+            return $formatStudents(User::whereIn('id', $studentIds));
+        }
+
+        if ($user->isPklSupervisor()) {
+            $studentIds = $user->supervisedPklPlacements()
+                ->where('status', '!=', 'Dibatalkan')
+                ->pluck('student_id')
+                ->unique()
+                ->all();
+
+            return $formatStudents(User::whereIn('id', $studentIds));
+        }
+
+        $classroomIds = $user->classrooms()->pluck('classrooms.id')->all();
+        if ($user->classroom_id) {
+            $classroomIds[] = $user->classroom_id;
+        }
+
+        return $formatStudents(
+            User::whereIn('classroom_id', array_unique($classroomIds))
+                ->whereHas('role', fn (Builder $q) => $q->where('name', 'Siswa'))
+                ->tap($onlyPklStudents)
+        );
+    }
 
     protected function getHeaderActions(): array
     {
@@ -37,53 +114,12 @@ class ListPklJournals extends ListRecords
                 ->modalDescription('Pilih periode bulan dan format dokumen siap cetak (PDF/Print) atau Excel (.xlsx) lengkap dengan rekap kehadiran dan blok tanda tangan.')
                 ->form([
                     Select::make('student_id')
-                        ->label('Siswa')
+                        ->label('Siswa PKL')
                         ->visible(! $isStudent)
                         ->required(! $isStudent)
                         ->searchable()
-                        ->options(function () use ($user): array {
-                            if (! $user) {
-                                return [];
-                            }
-
-                            $isAdmin = $user->hasAnyRole(['Super Admin', 'Waka Kurikulum'])
-                                || in_array($user->role?->name, ['Super Admin', 'Waka Kurikulum'], true);
-
-                            if ($isAdmin) {
-                                return User::whereHas('role', fn ($q) => $q->where('name', 'Siswa'))
-                                    ->orderBy('full_name')
-                                    ->pluck('full_name', 'id')
-                                    ->all();
-                            }
-
-                            if ($user->isIndustryMentor()) {
-                                $dudiIds = $user->managedDudis()->pluck('id')->all();
-                                $studentIds = PklPlacement::whereIn('dudi_id', $dudiIds)->pluck('student_id')->unique()->all();
-
-                                return User::whereIn('id', $studentIds)->orderBy('full_name')->pluck('full_name', 'id')->all();
-                            }
-
-                            if ($user->isPklSupervisor()) {
-                                $studentIds = $user->supervisedPklPlacements()
-                                    ->where('status', '!=', 'Dibatalkan')
-                                    ->pluck('student_id')
-                                    ->unique()
-                                    ->all();
-
-                                return User::whereIn('id', $studentIds)->orderBy('full_name')->pluck('full_name', 'id')->all();
-                            }
-
-                            $classroomIds = $user->classrooms()->pluck('classrooms.id')->all();
-                            if ($user->classroom_id) {
-                                $classroomIds[] = $user->classroom_id;
-                            }
-
-                            return User::whereIn('classroom_id', array_unique($classroomIds))
-                                ->whereHas('role', fn ($q) => $q->where('name', 'Siswa'))
-                                ->orderBy('full_name')
-                                ->pluck('full_name', 'id')
-                                ->all();
-                        }),
+                        ->optionsLimit(500)
+                        ->options(fn (): array => static::getExportablePklStudentOptions($user)),
 
                     Select::make('month')
                         ->label('Bulan')

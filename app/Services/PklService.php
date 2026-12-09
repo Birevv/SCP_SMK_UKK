@@ -7,11 +7,93 @@ use App\Models\AcademicEvent;
 use App\Models\AcademicYear;
 use App\Models\Classroom;
 use App\Models\PklJournal;
+use App\Models\PklPlacement;
 use App\Models\User;
 use Carbon\Carbon;
 
 class PklService
 {
+    /**
+     * Mengambil rentang tanggal PKL (mulai & selesai) dari Kalender Akademik untuk penempatan siswa.
+     * Memprioritaskan event PKL di Kalender Akademik (rentang multi-hari maupun pasangan milestone Pelepasan-Penarikan),
+     * lalu fallback ke tanggal pada data penempatan jika kalender belum memiliki jadwal PKL.
+     *
+     * @return array{start_date: ?Carbon, end_date: ?Carbon}
+     */
+    public function resolvePklPeriodForPlacement(?PklPlacement $placement): array
+    {
+        $grade = $placement?->student ? $this->getStudentGrade($placement->student) : null;
+        $today = Carbon::today('Asia/Jakarta');
+
+        // 1. Cek event PKL aktif hari ini (mencakup multi-hari & pasangan milestone)
+        if ($grade) {
+            $activeEvent = $this->getActivePklEventForGrade($grade, $today, $placement?->academic_year_id);
+            if ($activeEvent?->start_date && $activeEvent?->end_date && $activeEvent->start_date->lt($activeEvent->end_date)) {
+                return [
+                    'start_date' => $activeEvent->start_date->copy(),
+                    'end_date' => $activeEvent->end_date->copy(),
+                ];
+            }
+        }
+
+        // 2. Cek rentang multi-hari PKL di Kalender Akademik (termasuk yang sudah selesai atau akan datang)
+        $multiDayEvent = AcademicEvent::query()
+            ->where('category', AcademicEventCategory::PKL->value)
+            ->whereColumn('start_date', '<', 'end_date')
+            ->when($grade, function ($query) use ($grade) {
+                $query->where(function ($q) use ($grade) {
+                    $q->whereNull('target_grades')
+                        ->orWhereJsonContains('target_grades', $grade);
+                });
+            })
+            ->orderByDesc('start_date')
+            ->orderByDesc('id')
+            ->first();
+
+        if ($multiDayEvent?->start_date && $multiDayEvent?->end_date) {
+            return [
+                'start_date' => $multiDayEvent->start_date->copy(),
+                'end_date' => $multiDayEvent->end_date->copy(),
+            ];
+        }
+
+        // 3. Cek pasangan milestone Pelepasan/Penerjunan -> Penyerahan/Penarikan di Kalender Akademik
+        $pairedRanges = $this->getPairedPklRangesForGrade($grade);
+        if (! empty($pairedRanges)) {
+            $latestRange = end($pairedRanges);
+
+            return [
+                'start_date' => $latestRange['start_date']->copy(),
+                'end_date' => $latestRange['end_date']->copy(),
+            ];
+        }
+
+        // 4. Cek event PKL tunggal apa pun di Kalender Akademik (ambil tanggal paling awal & paling akhir)
+        $calendarEvents = AcademicEvent::query()
+            ->where('category', AcademicEventCategory::PKL->value)
+            ->when($grade, function ($query) use ($grade) {
+                $query->where(function ($q) use ($grade) {
+                    $q->whereNull('target_grades')
+                        ->orWhereJsonContains('target_grades', $grade);
+                });
+            })
+            ->orderBy('start_date')
+            ->get();
+
+        if ($calendarEvents->isNotEmpty()) {
+            return [
+                'start_date' => $calendarEvents->first()->start_date?->copy(),
+                'end_date' => $calendarEvents->last()->end_date?->copy(),
+            ];
+        }
+
+        // 5. Fallback ke tanggal penempatan jika Kalender Akademik belum memiliki event PKL
+        return [
+            'start_date' => $placement?->start_date?->copy(),
+            'end_date' => $placement?->end_date?->copy(),
+        ];
+    }
+
     public function getStudentGrade(User $student): ?string
     {
         $classroom = $student->classroom;

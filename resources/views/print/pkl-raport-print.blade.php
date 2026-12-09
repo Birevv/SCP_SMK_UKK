@@ -283,8 +283,8 @@
                 <td class="meta-colon">:</td>
                 <td>
                     <span class="date-inline">
-                        <span>Mulai: {{ $placement?->start_date ? $placement->start_date->locale('id')->translatedFormat('d F Y') : '-' }}</span>
-                        <span>Selesai: {{ $placement?->end_date ? $placement->end_date->locale('id')->translatedFormat('d F Y') : '-' }}</span>
+                        <span>Mulai: {{ $pklStartDate ? $pklStartDate->locale('id')->translatedFormat('d F Y') : '-' }}</span>
+                        <span>Selesai: {{ $pklEndDate ? $pklEndDate->locale('id')->translatedFormat('d F Y') : '-' }}</span>
                     </span>
                 </td>
             </tr>

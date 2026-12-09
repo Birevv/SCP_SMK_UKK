@@ -2,8 +2,15 @@
 
 namespace Tests\Feature;
 
+use App\Enums\AcademicEventCategory;
 use App\Filament\Resources\PklAssessments\Pages\CreatePklAssessment;
 use App\Filament\Resources\PklAssessments\PklAssessmentResource;
+use App\Filament\Resources\PklJournals\Pages\ListPklJournals;
+use App\Filament\Widgets\DudiStatsWidget;
+use App\Filament\Widgets\DudiStudentsWidget;
+use App\Models\AcademicEvent;
+use App\Models\AcademicYear;
+use App\Services\PklService;
 use Livewire\Livewire;
 use App\Models\ClassLevel;
 use App\Models\Classroom;
@@ -349,5 +356,182 @@ class PklPhase4ReportingSecurityTest extends TestCase
             ->assertSee('Widodo, S.Pd')
             ->assertSee('BAB I');
         $this->assertStringContainsString('application/msword', (string) $res->headers->get('Content-Type'));
+    }
+
+    public function test_export_monthly_journal_student_options_only_includes_pkl_students(): void
+    {
+        $classroomXii = $this->createGradeXIIClassroom();
+        $levelX = ClassLevel::firstOrCreate(['name' => 'X'], ['level' => 10]);
+        $major = Major::where('code', 'RPL')->firstOrFail();
+        $rombel = Rombel::where('number', 1)->firstOrFail();
+        $classroomX = Classroom::create([
+            'name' => 'X RPL 1',
+            'class_level_id' => $levelX->id,
+            'major_id' => $major->id,
+            'rombel_id' => $rombel->id,
+        ]);
+
+        $admin = $this->createUserWithRole('Super Admin', 'admin_export_opt');
+        $studentActivePkl = $this->createUserWithRole('Siswa', 'siswa_pkl_aktif', $classroomXii->id);
+        $studentActivePkl->update(['full_name' => 'Bima Pratama']);
+
+        $studentCancelledPkl = $this->createUserWithRole('Siswa', 'siswa_pkl_batal', $classroomXii->id);
+        $studentCancelledPkl->update(['full_name' => 'Citra Dibatalkan']);
+
+        $studentNonPkl = $this->createUserWithRole('Siswa', 'siswa_kelas_x', $classroomX->id);
+        $studentNonPkl->update(['full_name' => 'Aaliyah Non PKL']);
+
+        $dudi = Dudi::create(['name' => 'PT Filter PKL']);
+
+        PklPlacement::create([
+            'student_id' => $studentActivePkl->id,
+            'dudi_id' => $dudi->id,
+            'status' => 'Aktif',
+        ]);
+
+        PklPlacement::create([
+            'student_id' => $studentCancelledPkl->id,
+            'dudi_id' => $dudi->id,
+            'status' => 'Dibatalkan',
+        ]);
+
+        $options = ListPklJournals::getExportablePklStudentOptions($admin);
+
+        $this->assertArrayHasKey($studentActivePkl->id, $options);
+        $this->assertSame('Bima Pratama (XII RPL 1)', $options[$studentActivePkl->id]);
+        $this->assertArrayNotHasKey($studentCancelledPkl->id, $options);
+        $this->assertArrayNotHasKey($studentNonPkl->id, $options);
+    }
+
+    public function test_raport_pkl_dates_automatically_resolve_from_academic_calendar(): void
+    {
+        $year = AcademicYear::create([
+            'name' => '2026/2027 - Ganjil',
+            'start_date' => '2026-07-01',
+            'end_date' => '2026-12-31',
+            'is_active' => true,
+        ]);
+
+        AcademicEvent::create([
+            'academic_year_id' => $year->id,
+            'title' => 'Pelaksanaan PKL Kelas XII',
+            'category' => AcademicEventCategory::PKL,
+            'target_grades' => ['XII'],
+            'is_holiday' => false,
+            'disable_kbm' => true,
+            'requires_attendance' => false,
+            'start_date' => '2026-12-14',
+            'end_date' => '2027-04-23',
+            'is_all_day' => true,
+        ]);
+
+        $classroom = $this->createGradeXIIClassroom();
+        $student = $this->createUserWithRole('Siswa', 'siswa_kal_pkl', $classroom->id);
+        $dudi = Dudi::create(['name' => 'PT Kalender PKL']);
+        $mentor = app(DudiAccountService::class)->ensureIndustryMentorAccount($dudi)['user'];
+
+        $placement = PklPlacement::create([
+            'student_id' => $student->id,
+            'dudi_id' => $dudi->id,
+            'academic_year_id' => $year->id,
+            'start_date' => null,
+            'end_date' => null,
+            'status' => 'Aktif',
+        ]);
+
+        $period = app(PklService::class)->resolvePklPeriodForPlacement($placement);
+        $this->assertSame('2026-12-14', $period['start_date']?->toDateString());
+        $this->assertSame('2027-04-23', $period['end_date']?->toDateString());
+
+        $assessment = PklAssessment::create([
+            'pkl_placement_id' => $placement->id,
+            'graded_by' => $mentor->id,
+            'instructor_name' => 'Pak Suryo',
+            'discipline_score' => 90,
+            'teamwork_score' => 90,
+            'initiative_score' => 90,
+            'responsibility_score' => 90,
+            'technical_score' => 90,
+        ]);
+
+        $this->actingAs($mentor);
+        $this->get(route('pkl-assessments.print', $assessment))
+            ->assertOk()
+            ->assertSee('14 Desember 2026')
+            ->assertSee('23 April 2027');
+    }
+
+    public function test_switching_student_placement_updates_instructor_name_automatically(): void
+    {
+        $classroom = $this->createGradeXIIClassroom();
+        $studentA = $this->createUserWithRole('Siswa', 'siswa_inst_a', $classroom->id);
+        $studentB = $this->createUserWithRole('Siswa', 'siswa_inst_b', $classroom->id);
+        $studentC = $this->createUserWithRole('Siswa', 'siswa_inst_c', $classroom->id);
+
+        $dudiA = Dudi::create(['name' => 'PT Instruktur A', 'contact_person' => 'Pak Andi']);
+        $dudiB = Dudi::create(['name' => 'PT Instruktur B', 'contact_person' => 'Bu Dewi']);
+        $dudiC = Dudi::create(['name' => 'PT Instruktur C', 'contact_person' => null]);
+
+        $placementA = PklPlacement::create(['student_id' => $studentA->id, 'dudi_id' => $dudiA->id, 'status' => 'Aktif']);
+        $placementB = PklPlacement::create(['student_id' => $studentB->id, 'dudi_id' => $dudiB->id, 'status' => 'Aktif']);
+        $placementC = PklPlacement::create(['student_id' => $studentC->id, 'dudi_id' => $dudiC->id, 'status' => 'Aktif']);
+
+        $waka = $this->createUserWithRole('Waka Kurikulum', 'waka_inst_switch');
+        $this->actingAs($waka);
+
+        Livewire::test(CreatePklAssessment::class)
+            ->fillForm(['pkl_placement_id' => $placementA->id])
+            ->assertFormSet(['instructor_name' => 'Pak Andi'])
+            ->fillForm(['pkl_placement_id' => $placementB->id])
+            ->assertFormSet(['instructor_name' => 'Bu Dewi'])
+            ->fillForm(['pkl_placement_id' => $placementC->id])
+            ->assertFormSet(['instructor_name' => null]);
+    }
+
+    public function test_dudi_dashboard_widgets_are_scoped_to_industry_mentor_and_render_students(): void
+    {
+        $classroom = $this->createGradeXIIClassroom();
+        $student = $this->createUserWithRole('Siswa', 'siswa_dudi_widget', $classroom->id);
+        $student->update(['full_name' => 'Raka Pradana']);
+
+        $otherStudent = $this->createUserWithRole('Siswa', 'siswa_dudi_other', $classroom->id);
+        $otherStudent->update(['full_name' => 'Siswa DUDI Lain']);
+
+        $guru = $this->createUserWithRole('Guru', 'guru_dudi_widget');
+        $dudiA = Dudi::create(['name' => 'PT Widget Utama', 'contact_person' => 'Pak Budi']);
+        $dudiB = Dudi::create(['name' => 'PT Widget Lain']);
+        $mentor = app(DudiAccountService::class)->ensureIndustryMentorAccount($dudiA)['user'];
+
+        PklPlacement::create([
+            'student_id' => $student->id,
+            'dudi_id' => $dudiA->id,
+            'supervisor_teacher_id' => $guru->id,
+            'status' => 'Aktif',
+        ]);
+        PklPlacement::create([
+            'student_id' => $otherStudent->id,
+            'dudi_id' => $dudiB->id,
+            'status' => 'Aktif',
+        ]);
+
+        // Non-DUDI role tidak boleh melihat widget DUDI
+        $this->actingAs($guru);
+        $this->assertFalse(DudiStatsWidget::canView());
+        $this->assertFalse(DudiStudentsWidget::canView());
+
+        // Pembimbing Industri melihat widget DUDI beserta siswa penempatannya saja
+        $this->actingAs($mentor);
+        $this->assertTrue(DudiStatsWidget::canView());
+        $this->assertTrue(DudiStudentsWidget::canView());
+
+        Livewire::test(DudiStatsWidget::class)
+            ->assertSee('Siswa PKL Aktif')
+            ->assertSee('PT Widget Utama')
+            ->assertSee('Raport PKL Dinilai');
+
+        Livewire::test(DudiStudentsWidget::class)
+            ->assertSee('Raka Pradana')
+            ->assertSee('XII RPL 1')
+            ->assertDontSee('Siswa DUDI Lain');
     }
 }
