@@ -177,18 +177,6 @@ class PklPlacementResource extends Resource
                     ->searchable()
                     ->sortable(),
 
-                TextColumn::make('start_date')
-                    ->label('Mulai')
-                    ->date('d M Y')
-                    ->placeholder('-')
-                    ->sortable(),
-
-                TextColumn::make('end_date')
-                    ->label('Selesai')
-                    ->date('d M Y')
-                    ->placeholder('-')
-                    ->sortable(),
-
                 TextColumn::make('status')
                     ->label('Status')
                     ->badge()

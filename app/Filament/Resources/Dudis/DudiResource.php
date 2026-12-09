@@ -107,14 +107,6 @@ class DudiResource extends Resource
         return $table
             ->defaultSort('name')
             ->columns([
-                TextColumn::make('code')
-                    ->label('Kode')
-                    ->badge()
-                    ->color('gray')
-                    ->placeholder('-')
-                    ->searchable()
-                    ->sortable(),
-
                 TextColumn::make('name')
                     ->label('Nama DUDI / Industri')
                     ->searchable()

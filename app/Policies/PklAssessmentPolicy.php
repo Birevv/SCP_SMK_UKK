@@ -6,6 +6,7 @@ namespace App\Policies;
 
 use App\Models\PklAssessment;
 use App\Models\User;
+use App\Support\PermissionHelper;
 use Illuminate\Auth\Access\HandlesAuthorization;
 use Illuminate\Foundation\Auth\User as AuthUser;
 
@@ -13,14 +14,22 @@ class PklAssessmentPolicy
 {
     use HandlesAuthorization;
 
-    protected function isPklManager(AuthUser $authUser): bool
+    protected function isSuperAdmin(AuthUser $authUser): bool
     {
         if (! $authUser instanceof User) {
             return false;
         }
 
-        return $authUser->hasAnyRole(['Super Admin', 'Waka Kurikulum'])
-            || in_array($authUser->role?->name, ['Super Admin', 'Waka Kurikulum'], true);
+        return $authUser->hasRole('Super Admin') || $authUser->role?->name === 'Super Admin';
+    }
+
+    protected function isWaka(AuthUser $authUser): bool
+    {
+        if (! $authUser instanceof User) {
+            return false;
+        }
+
+        return $authUser->hasRole('Waka Kurikulum') || $authUser->role?->name === 'Waka Kurikulum';
     }
 
     public function viewAny(AuthUser $authUser): bool
@@ -29,7 +38,7 @@ class PklAssessmentPolicy
             return false;
         }
 
-        if ($this->isPklManager($authUser) || $authUser->isIndustryMentor() || $authUser->isPklSupervisor()) {
+        if ($this->isSuperAdmin($authUser) || $this->isWaka($authUser) || $authUser->isIndustryMentor() || $authUser->isPklSupervisor()) {
             return true;
         }
 
@@ -37,7 +46,8 @@ class PklAssessmentPolicy
             return $authUser->pklPlacements()->exists();
         }
 
-        return false;
+        return PermissionHelper::exists('ViewAny:PklAssessment')
+            && $authUser->can('ViewAny:PklAssessment');
     }
 
     public function view(AuthUser $authUser, PklAssessment $assessment): bool
@@ -46,28 +56,26 @@ class PklAssessmentPolicy
             return false;
         }
 
-        if ($this->isPklManager($authUser)) {
+        if ($this->isSuperAdmin($authUser) || $this->isWaka($authUser)) {
             return true;
         }
 
         $placement = $assessment->placement;
-        if (! $placement) {
-            return false;
-        }
 
         if ($authUser->isIndustryMentor()) {
-            return $authUser->managedDudis()->whereKey($placement->dudi_id)->exists();
+            return $placement !== null && $authUser->managedDudis()->whereKey($placement->dudi_id)->exists();
         }
 
-        if ($authUser->isPklSupervisor()) {
-            return $placement->supervisor_teacher_id === $authUser->id;
+        if ($authUser->isPklSupervisor() && $placement && $placement->supervisor_teacher_id === $authUser->id) {
+            return true;
         }
 
         if ($authUser->hasRole('Siswa') || $authUser->role?->name === 'Siswa') {
-            return $placement->student_id === $authUser->id;
+            return $placement !== null && $placement->student_id === $authUser->id;
         }
 
-        return false;
+        return PermissionHelper::exists('View:PklAssessment')
+            && $authUser->can('View:PklAssessment');
     }
 
     public function create(AuthUser $authUser): bool
@@ -76,7 +84,15 @@ class PklAssessmentPolicy
             return false;
         }
 
-        return $this->isPklManager($authUser) || $authUser->isIndustryMentor();
+        if ($this->isSuperAdmin($authUser) || $authUser->isIndustryMentor()) {
+            return true;
+        }
+
+        if (PermissionHelper::exists('Create:PklAssessment')) {
+            return $authUser->can('Create:PklAssessment');
+        }
+
+        return false;
     }
 
     public function update(AuthUser $authUser, PklAssessment $assessment): bool
@@ -85,7 +101,7 @@ class PklAssessmentPolicy
             return false;
         }
 
-        if ($this->isPklManager($authUser)) {
+        if ($this->isSuperAdmin($authUser)) {
             return true;
         }
 
@@ -93,16 +109,44 @@ class PklAssessmentPolicy
             return $authUser->managedDudis()->whereKey($assessment->placement->dudi_id)->exists();
         }
 
+        if (PermissionHelper::exists('Update:PklAssessment')) {
+            return $authUser->can('Update:PklAssessment');
+        }
+
         return false;
     }
 
     public function delete(AuthUser $authUser, PklAssessment $assessment): bool
     {
-        return $this->isPklManager($authUser);
+        if (! $authUser instanceof User) {
+            return false;
+        }
+
+        if ($this->isSuperAdmin($authUser)) {
+            return true;
+        }
+
+        if (PermissionHelper::exists('Delete:PklAssessment')) {
+            return $authUser->can('Delete:PklAssessment');
+        }
+
+        return false;
     }
 
     public function deleteAny(AuthUser $authUser): bool
     {
-        return $this->isPklManager($authUser) || $authUser->can('DeleteAny:PklAssessment');
+        if (! $authUser instanceof User) {
+            return false;
+        }
+
+        if ($this->isSuperAdmin($authUser)) {
+            return true;
+        }
+
+        if (PermissionHelper::exists('DeleteAny:PklAssessment')) {
+            return $authUser->can('DeleteAny:PklAssessment');
+        }
+
+        return false;
     }
 }

@@ -476,8 +476,22 @@ class PklPhase4ReportingSecurityTest extends TestCase
         $placementB = PklPlacement::create(['student_id' => $studentB->id, 'dudi_id' => $dudiB->id, 'status' => 'Aktif']);
         $placementC = PklPlacement::create(['student_id' => $studentC->id, 'dudi_id' => $dudiC->id, 'status' => 'Aktif']);
 
-        $waka = $this->createUserWithRole('Waka Kurikulum', 'waka_inst_switch');
-        $this->actingAs($waka);
+        $admin = $this->createUserWithRole('Super Admin', 'admin_inst_switch');
+        $this->actingAs($admin);
+
+        // Pastikan Waka Kurikulum tidak bisa input nilai Raport PKL secara default, namun tetap dinamis via hak akses Shield
+        $waka = $this->createUserWithRole('Waka Kurikulum', 'waka_cannot_create_raport');
+        $this->assertFalse($waka->can('create', PklAssessment::class));
+        $this->assertTrue($waka->can('viewAny', PklAssessment::class));
+
+        $createPerm = \Spatie\Permission\Models\Permission::firstOrCreate(['name' => 'Create:PklAssessment', 'guard_name' => 'web']);
+        $wakaRole = Role::where('name', 'Waka Kurikulum')->firstOrFail();
+        $wakaRole->givePermissionTo($createPerm);
+        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+
+        $this->assertTrue($waka->fresh()->can('create', PklAssessment::class));
+
+        $this->actingAs($admin);
 
         Livewire::test(CreatePklAssessment::class)
             ->fillForm(['pkl_placement_id' => $placementA->id])

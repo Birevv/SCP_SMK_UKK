@@ -85,7 +85,7 @@ class PklAssessmentResource extends Resource
             return $user->pklPlacements()->exists();
         }
 
-        return false;
+        return $user->can('ViewAny:PklAssessment');
     }
 
     public static function getEloquentQuery(): Builder
@@ -104,7 +104,8 @@ class PklAssessmentResource extends Resource
         }
 
         if ($user->hasAnyRole(['Super Admin', 'Waka Kurikulum'])
-            || in_array($user->role?->name, ['Super Admin', 'Waka Kurikulum'], true)) {
+            || in_array($user->role?->name, ['Super Admin', 'Waka Kurikulum'], true)
+            || $user->can('ViewAny:PklAssessment')) {
             return $query;
         }
 
