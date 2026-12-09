@@ -611,4 +611,57 @@ class PklSecurityAuditTest extends TestCase
             ->assertUnauthorized()
             ->assertJsonPath('session_expired', true);
     }
+
+    public function test_sec_09_bulk_photo_download_limit_and_api_per_page_clamping(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-15 10:00:00', 'Asia/Jakarta'));
+
+        try {
+            $admin = $this->createUser('Super Admin', 'admin_sec09');
+            $this->actingAs($admin);
+
+            // 1. Bulk download > 50 IDs harus ditolak 422
+            $tooManyIds = implode(',', range(1, 51));
+            $this->get(route('pkl-journals.download-photos-bulk', ['ids' => $tooManyIds]))
+                ->assertStatus(422);
+
+            // 2. API per_page ekstrem (999999 & -5) harus di-clamp ke [1..100]
+            $level = ClassLevel::firstOrCreate(['name' => 'XII'], ['level' => 12]);
+            $major = Major::firstOrCreate(['code' => 'RPL'], ['name' => 'Rekayasa Perangkat Lunak']);
+            $rombel = Rombel::firstOrCreate(['number' => 1], ['name' => '1']);
+            $classroom = Classroom::create([
+                'name' => 'XII RPL 1',
+                'class_level_id' => $level->id,
+                'major_id' => $major->id,
+                'rombel_id' => $rombel->id,
+            ]);
+
+            AcademicEvent::create([
+                'title' => 'Pelaksanaan PKL',
+                'category' => AcademicEventCategory::PKL,
+                'target_grades' => ['XII'],
+                'is_holiday' => false,
+                'disable_kbm' => true,
+                'requires_attendance' => false,
+                'start_date' => '2026-12-14',
+                'end_date' => '2027-04-23',
+                'is_all_day' => true,
+            ]);
+
+            $student = $this->createUser('Siswa', 'siswa_sec09_api');
+            $student->update(['classroom_id' => $classroom->id]);
+
+            Sanctum::actingAs($student);
+
+            $this->getJson('/api/student/pkl-journals?per_page=999999')
+                ->assertOk()
+                ->assertJsonPath('data.journals.meta.per_page', 100);
+
+            $this->getJson('/api/student/pkl-journals?per_page=-5')
+                ->assertOk()
+                ->assertJsonPath('data.journals.meta.per_page', 1);
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
 }

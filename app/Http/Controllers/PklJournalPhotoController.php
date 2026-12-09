@@ -12,6 +12,8 @@ use ZipArchive;
 
 class PklJournalPhotoController extends Controller
 {
+    private const MAX_BULK_DOWNLOAD_ITEMS = 50;
+
     public function download(PklJournal $pklJournal): BinaryFileResponse
     {
         Gate::authorize('view', $pklJournal);
@@ -21,7 +23,7 @@ class PklJournalPhotoController extends Controller
         }
 
         $relativePath = ltrim(str_replace('\\', '/', $pklJournal->activity_photo), '/');
-        if (! Storage::disk('public')->exists($relativePath)) {
+        if (str_contains($relativePath, '..') || ! Storage::disk('public')->exists($relativePath)) {
             abort(404, 'File bukti foto tidak ditemukan di penyimpanan server.');
         }
 
@@ -37,12 +39,18 @@ class PklJournalPhotoController extends Controller
     public function downloadBulk(Request $request): BinaryFileResponse
     {
         $idsParam = $request->query('ids', '');
-        $ids = is_array($idsParam)
-            ? array_filter(array_map('intval', $idsParam))
-            : array_filter(array_map('intval', explode(',', (string) $idsParam)));
+        $rawIds = is_array($idsParam)
+            ? array_map('intval', $idsParam)
+            : array_map('intval', explode(',', (string) $idsParam));
+
+        $ids = array_values(array_unique(array_filter($rawIds, fn (int $id): bool => $id > 0)));
 
         if (empty($ids)) {
             abort(422, 'Pilih minimal satu jurnal PKL untuk mengunduh foto.');
+        }
+
+        if (count($ids) > self::MAX_BULK_DOWNLOAD_ITEMS) {
+            abort(422, 'Maksimal '.self::MAX_BULK_DOWNLOAD_ITEMS.' bukti foto yang dapat diunduh sekaligus dalam satu arsip ZIP.');
         }
 
         $journals = PklJournal::with('student')
@@ -60,7 +68,13 @@ class PklJournalPhotoController extends Controller
             abort(500, 'Ekstensi ZIP PHP tidak aktif di server.');
         }
 
-        $tmpZip = tempnam(sys_get_temp_dir(), 'pkl_photos_').'.zip';
+        $tmpBase = tempnam(sys_get_temp_dir(), 'pkl_photos_');
+        if ($tmpBase === false) {
+            abort(500, 'Gagal menyiapkan berkas sementara arsip ZIP.');
+        }
+        $tmpZip = $tmpBase.'.zip';
+        @unlink($tmpBase);
+
         $zip = new ZipArchive;
         if ($zip->open($tmpZip, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
             abort(500, 'Gagal membuat arsip ZIP bukti foto.');
@@ -71,7 +85,7 @@ class PklJournalPhotoController extends Controller
 
         foreach ($journals as $journal) {
             $relativePath = ltrim(str_replace('\\', '/', (string) $journal->activity_photo), '/');
-            if (! Storage::disk('public')->exists($relativePath)) {
+            if (str_contains($relativePath, '..') || ! Storage::disk('public')->exists($relativePath)) {
                 continue;
             }
 

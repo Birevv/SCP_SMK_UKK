@@ -38,7 +38,7 @@ class StudentPklJournalController extends Controller
             $query->whereYear('date', $request->year);
         }
 
-        $perPage = (int) $request->input('per_page', 20);
+        $perPage = max(1, min(100, (int) $request->input('per_page', 20)));
         $journals = $query->paginate($perPage);
 
         return $this->successResponse([
