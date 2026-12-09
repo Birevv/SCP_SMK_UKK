@@ -10,6 +10,7 @@ use App\Models\PklJournal;
 use App\Services\PklService;
 use App\Traits\ApiResponser;
 use Carbon\Carbon;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -83,7 +84,12 @@ class StudentPklJournalController extends Controller
 
         $data['submitted_at'] = Carbon::now('Asia/Jakarta');
 
-        $journal = PklJournal::create($data);
+        try {
+            $journal = PklJournal::create($data);
+        } catch (UniqueConstraintViolationException) {
+            return $this->errorResponse('Jurnal PKL untuk tanggal ini sudah pernah diisi.', 422);
+        }
+
         $journal->load(['classroom', 'academicEvent', 'dudi', 'placement']);
 
         return $this->successResponse(new PklJournalResource($journal), 'Jurnal PKL berhasil disimpan', 201);
@@ -140,6 +146,8 @@ class StudentPklJournalController extends Controller
                 Storage::disk('public')->delete($pklJournal->activity_photo);
             }
             $data['activity_photo'] = $request->file('activity_photo')->store('pkl_journal_photos', 'public');
+        } else {
+            unset($data['activity_photo']);
         }
 
         $data['edit_logs'] = $pklJournal->appendEditLog(

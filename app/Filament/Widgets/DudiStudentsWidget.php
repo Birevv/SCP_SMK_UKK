@@ -113,6 +113,7 @@ class DudiStudentsWidget extends Widget
                 'final_score' => $assessment?->final_score,
                 'predicate' => $assessment?->predicate,
                 'print_url' => $assessment ? route('pkl-assessments.print', $assessment) : null,
+                'grade_url' => PklAssessmentResource::getUrl('create', ['placement_id' => $placement->id]),
             ];
         }
 

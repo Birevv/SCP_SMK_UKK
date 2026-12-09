@@ -3,14 +3,18 @@
 namespace Tests\Feature;
 
 use App\Enums\AcademicEventCategory;
+use App\Filament\Pages\PklMonitoring;
 use App\Filament\Resources\Dudis\Pages\EditDudi;
 use App\Filament\Resources\Dudis\Pages\ListDudis;
 use App\Filament\Resources\PklAssessments\Pages\CreatePklAssessment;
 use App\Filament\Resources\PklAssessments\Pages\ListPklAssessments;
 use App\Filament\Resources\PklAssessments\PklAssessmentResource;
+use App\Filament\Resources\PklJournals\Pages\CreatePklJournal;
 use App\Filament\Resources\PklJournals\Pages\EditPklJournal;
 use App\Filament\Resources\PklJournals\Pages\ListPklJournals;
 use App\Filament\Resources\PklJournals\Pages\ViewPklJournal;
+use App\Filament\Resources\PklJournals\PklJournalResource;
+use App\Filament\Resources\PklPlacements\Pages\CreatePklPlacement;
 use App\Filament\Resources\PklPlacements\Pages\ListPklPlacements;
 use App\Models\AcademicEvent;
 use App\Models\ClassLevel;
@@ -701,5 +705,263 @@ class PklSecurityAuditTest extends TestCase
             ->callTableAction('delete', $dudiEmpty);
 
         $this->assertDatabaseMissing('dudis', ['id' => $dudiEmpty->id]);
+    }
+
+    public function test_bug_02_super_admin_can_select_student_when_creating_pkl_journal(): void
+    {
+        $admin = $this->createUser('Super Admin', 'admin_bug02');
+        $student = $this->createUser('Siswa', 'siswa_bug02');
+        $dudi = Dudi::create(['name' => 'PT Admin Pilih Siswa']);
+        PklPlacement::create([
+            'student_id' => $student->id,
+            'dudi_id' => $dudi->id,
+            'status' => 'Aktif',
+        ]);
+
+        $this->actingAs($admin);
+
+        // 1. Tanpa memilih student_id harus gagal validasi (bukan tersimpan atas nama Super Admin)
+        Livewire::test(CreatePklJournal::class)
+            ->fillForm([
+                'date' => '2026-12-15',
+                'status' => 'Hadir',
+                'work_mode' => 'WFO',
+                'workplace_name' => $dudi->name,
+                'activity_description' => 'Tes tanpa siswa',
+            ])
+            ->call('create')
+            ->assertHasFormErrors(['student_id']);
+
+        // 2. Memilih siswa PKL otomatis mengisi workplace_name dan menyimpan atas nama siswa tersebut
+        Livewire::test(CreatePklJournal::class)
+            ->fillForm([
+                'student_id' => $student->id,
+                'date' => '2026-12-15',
+                'status' => 'Hadir',
+                'work_mode' => 'WFO',
+                'activity_description' => 'Jurnal diinput oleh Super Admin untuk siswa',
+            ])
+            ->assertFormSet(['workplace_name' => 'PT Admin Pilih Siswa'])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $this->assertDatabaseHas('pkl_journals', [
+            'student_id' => $student->id,
+            'workplace_name' => 'PT Admin Pilih Siswa',
+        ]);
+        $this->assertDatabaseMissing('pkl_journals', [
+            'student_id' => $admin->id,
+        ]);
+    }
+
+    public function test_bug_04_student_can_still_view_and_export_own_journals_after_pkl_ends(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2027-05-10 10:00:00', 'Asia/Jakarta'));
+
+        try {
+            $student = $this->createUser('Siswa', 'siswa_bug04');
+            $dudi = Dudi::create(['name' => 'PT Arsip PKL']);
+            $journal = PklJournal::create([
+                'student_id' => $student->id,
+                'dudi_id' => $dudi->id,
+                'date' => '2027-04-10',
+                'status' => 'Hadir',
+                'work_mode' => 'WFO',
+                'workplace_name' => $dudi->name,
+                'activity_description' => 'Arsip kegiatan PKL',
+            ]);
+
+            $this->actingAs($student);
+
+            // Tetap boleh melihat & navigasi Jurnal PKL (read-only), tetapi tidak boleh membuat baru
+            $this->assertTrue(PklJournalResource::shouldRegisterNavigation());
+            $this->assertTrue($student->can('viewAny', PklJournal::class));
+            $this->assertTrue($student->can('view', $journal));
+            $this->assertFalse($student->can('create', PklJournal::class));
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    public function test_bug_05_wali_kelas_who_is_also_supervisor_sees_both_homeroom_and_supervised_students_in_export(): void
+    {
+        $level = ClassLevel::firstOrCreate(['name' => 'XII'], ['level' => 12]);
+        $major = Major::firstOrCreate(['code' => 'RPL'], ['name' => 'Rekayasa Perangkat Lunak']);
+        $rombel1 = Rombel::firstOrCreate(['number' => 1], ['name' => '1']);
+        $rombel2 = Rombel::firstOrCreate(['number' => 2], ['name' => '2']);
+
+        $classWali = Classroom::create([
+            'name' => 'XII RPL 1',
+            'class_level_id' => $level->id,
+            'major_id' => $major->id,
+            'rombel_id' => $rombel1->id,
+        ]);
+        $classOther = Classroom::create([
+            'name' => 'XII RPL 2',
+            'class_level_id' => $level->id,
+            'major_id' => $major->id,
+            'rombel_id' => $rombel2->id,
+        ]);
+
+        $waliSup = $this->createUser('Wali Kelas', 'wali_sup_bug05');
+        $waliSup->update(['classroom_id' => $classWali->id]);
+        $otherGuru = $this->createUser('Guru', 'guru_other_bug05');
+
+        $studentHomeroom = $this->createUser('Siswa', 'siswa_homeroom_bug05');
+        $studentHomeroom->update(['classroom_id' => $classWali->id]);
+
+        $studentSupervised = $this->createUser('Siswa', 'siswa_sup_bug05');
+        $studentSupervised->update(['classroom_id' => $classOther->id]);
+
+        $dudi = Dudi::create(['name' => 'PT Wali Gabungan']);
+        PklPlacement::create([
+            'student_id' => $studentHomeroom->id,
+            'dudi_id' => $dudi->id,
+            'supervisor_teacher_id' => $otherGuru->id,
+            'status' => 'Aktif',
+        ]);
+        PklPlacement::create([
+            'student_id' => $studentSupervised->id,
+            'dudi_id' => $dudi->id,
+            'supervisor_teacher_id' => $waliSup->id,
+            'status' => 'Aktif',
+        ]);
+
+        $options = ListPklJournals::getExportablePklStudentOptions($waliSup);
+
+        $this->assertArrayHasKey($studentHomeroom->id, $options);
+        $this->assertArrayHasKey($studentSupervised->id, $options);
+    }
+
+    public function test_bug_06_api_update_preserves_existing_photo_when_photo_not_uploaded(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-15 10:00:00', 'Asia/Jakarta'));
+
+        try {
+            $student = $this->createUser('Siswa', 'siswa_bug06');
+            $dudi = Dudi::create(['name' => 'PT Foto Aman']);
+            $placement = PklPlacement::create([
+                'student_id' => $student->id,
+                'dudi_id' => $dudi->id,
+                'status' => 'Aktif',
+            ]);
+
+            $journal = PklJournal::create([
+                'student_id' => $student->id,
+                'dudi_id' => $dudi->id,
+                'pkl_placement_id' => $placement->id,
+                'date' => '2026-12-15',
+                'status' => 'Hadir',
+                'work_mode' => 'WFO',
+                'workplace_name' => $dudi->name,
+                'activity_description' => 'Kegiatan awal',
+                'activity_photo' => 'pkl_journal_photos/existing_photo.jpg',
+            ]);
+
+            Sanctum::actingAs($student);
+            $this->putJson("/api/student/pkl-journals/{$journal->id}", [
+                'status' => 'Hadir',
+                'work_mode' => 'WFO',
+                'workplace_name' => $dudi->name,
+                'activity_description' => 'Kegiatan revisi tanpa hapus foto',
+                'activity_photo' => null,
+            ])->assertOk();
+
+            $this->assertSame('pkl_journal_photos/existing_photo.jpg', $journal->fresh()->activity_photo);
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    public function test_bug_07_cannot_create_duplicate_active_placement_for_same_student(): void
+    {
+        $admin = $this->createUser('Super Admin', 'admin_bug07');
+        $student = $this->createUser('Siswa', 'siswa_bug07');
+        $dudi1 = Dudi::create(['name' => 'PT Pertama']);
+        $dudi2 = Dudi::create(['name' => 'PT Kedua']);
+
+        PklPlacement::create([
+            'student_id' => $student->id,
+            'dudi_id' => $dudi1->id,
+            'status' => 'Aktif',
+        ]);
+
+        $this->actingAs($admin);
+
+        Livewire::test(CreatePklPlacement::class)
+            ->fillForm([
+                'student_id' => $student->id,
+                'dudi_id' => $dudi2->id,
+                'status' => 'Aktif',
+            ])
+            ->call('create')
+            ->assertHasFormErrors(['student_id']);
+    }
+
+    public function test_bug_08_pkl_monitoring_handles_invalid_date_and_soft_deleted_student(): void
+    {
+        $admin = $this->createUser('Super Admin', 'admin_bug08');
+        $activeStudent = $this->createUser('Siswa', 'siswa_aktif_bug08');
+        $deletedStudent = $this->createUser('Siswa', 'siswa_hapus_bug08');
+        $dudi = Dudi::create(['name' => 'PT Monitor Bug08']);
+
+        PklPlacement::create([
+            'student_id' => $activeStudent->id,
+            'dudi_id' => $dudi->id,
+            'status' => 'Aktif',
+        ]);
+        PklPlacement::create([
+            'student_id' => $deletedStudent->id,
+            'dudi_id' => $dudi->id,
+            'status' => 'Aktif',
+        ]);
+        $deletedStudent->delete();
+
+        $this->actingAs($admin);
+
+        $page = new PklMonitoring;
+        $page->selectedDate = 'bukan-tanggal-valid';
+        $data = $page->monitoringData;
+
+        $this->assertSame(1, $data['stats']['total']);
+        $this->assertCount(1, $data['rows']);
+    }
+
+    public function test_ux_01_create_pkl_assessment_preselects_owned_placement_from_query_and_ignores_foreign(): void
+    {
+        $studentA = $this->createUser('Siswa', 'siswa_ux01_a');
+        $studentB = $this->createUser('Siswa', 'siswa_ux01_b');
+        $dudiA = Dudi::create(['name' => 'PT Preselect A', 'contact_person' => 'Pak Preselect A']);
+        $dudiB = Dudi::create(['name' => 'PT Preselect B', 'contact_person' => 'Pak Preselect B']);
+        $mentorA = app(DudiAccountService::class)->ensureIndustryMentorAccount($dudiA)['user'];
+
+        $placementA = PklPlacement::create([
+            'student_id' => $studentA->id,
+            'dudi_id' => $dudiA->id,
+            'status' => 'Aktif',
+        ]);
+        $placementB = PklPlacement::create([
+            'student_id' => $studentB->id,
+            'dudi_id' => $dudiB->id,
+            'status' => 'Aktif',
+        ]);
+
+        $this->actingAs($mentorA);
+
+        // 1. placement_id milik sendiri -> terisi otomatis
+        Livewire::withQueryParams(['placement_id' => $placementA->id])
+            ->test(CreatePklAssessment::class)
+            ->assertFormSet([
+                'pkl_placement_id' => $placementA->id,
+                'instructor_name' => 'Pak Preselect A',
+            ]);
+
+        // 2. placement_id milik DUDI lain -> diabaikan (tidak bocor)
+        Livewire::withQueryParams(['placement_id' => $placementB->id])
+            ->test(CreatePklAssessment::class)
+            ->assertFormSet([
+                'pkl_placement_id' => null,
+                'instructor_name' => null,
+            ]);
     }
 }

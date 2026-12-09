@@ -55,7 +55,8 @@ class PklJournalResource extends Resource
         }
 
         if ($user->hasRole('Siswa') || $user->role?->name === 'Siswa') {
-            return app(PklService::class)->isStudentInPklWindow($user);
+            return app(PklService::class)->isStudentInPklWindow($user)
+                || $user->pklJournals()->exists();
         }
 
         return false;

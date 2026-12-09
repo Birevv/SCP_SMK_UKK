@@ -31,7 +31,8 @@ class PklJournalPolicy
         }
 
         if ($authUser->hasRole('Siswa') || $authUser->role?->name === 'Siswa') {
-            return app(PklService::class)->isStudentInPklWindow($authUser);
+            return app(PklService::class)->isStudentInPklWindow($authUser)
+                || $authUser->pklJournals()->exists();
         }
 
         return false;
@@ -86,8 +87,7 @@ class PklJournalPolicy
         }
 
         if ($authUser->hasRole('Siswa') || $authUser->role?->name === 'Siswa') {
-            return $pklJournal->student_id === $authUser->id
-                && app(PklService::class)->isStudentInPklWindow($authUser);
+            return $pklJournal->student_id === $authUser->id;
         }
 
         return false;

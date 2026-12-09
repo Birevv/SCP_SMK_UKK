@@ -696,7 +696,7 @@ class PklImportService
         $sheets = [];
         $ext = strtolower(pathinfo($filePath, PATHINFO_EXTENSION));
 
-        if (in_array($ext, ['xlsx', 'xls', 'xlsm'], true)) {
+        if (in_array($ext, ['xlsx', 'xls'], true)) {
             $spreadsheet = IOFactory::load($filePath);
             foreach ($spreadsheet->getAllSheets() as $idx => $sheet) {
                 $sheets["sheet_{$idx}"] = $sheet->toArray(null, true, true, false);

@@ -5,6 +5,7 @@ namespace App\Filament\Resources\PklJournals\Pages;
 use App\Filament\Concerns\HasCreateConfirmation;
 use App\Filament\Resources\PklJournals\PklJournalResource;
 use App\Models\AcademicYear;
+use App\Models\PklJournal;
 use App\Models\User;
 use App\Services\PklService;
 use Carbon\Carbon;
@@ -29,10 +30,19 @@ class CreatePklJournal extends CreateRecord
     {
         /** @var User|null $currentUser */
         $currentUser = Auth::user();
-        $student = $currentUser;
+        $isSuperAdmin = $currentUser && ($currentUser->hasRole('Super Admin') || $currentUser->role?->name === 'Super Admin');
 
-        if ($currentUser && ($currentUser->hasRole('Super Admin') || $currentUser->role?->name === 'Super Admin') && ! empty($data['student_id'])) {
-            $student = User::find($data['student_id']) ?? $currentUser;
+        if ($isSuperAdmin) {
+            $studentId = (int) ($data['student_id'] ?? 0);
+            $student = $studentId > 0 ? User::find($studentId) : null;
+
+            if (! $student || (! $student->hasRole('Siswa') && $student->role?->name !== 'Siswa')) {
+                throw ValidationException::withMessages([
+                    'student_id' => 'Silakan pilih siswa PKL yang valid.',
+                ]);
+            }
+        } else {
+            $student = $currentUser;
         }
 
         if (! $student) {
@@ -46,7 +56,6 @@ class CreatePklJournal extends CreateRecord
             : Carbon::today('Asia/Jakarta');
 
         $pklService = app(PklService::class);
-        $isSuperAdmin = $currentUser && ($currentUser->hasRole('Super Admin') || $currentUser->role?->name === 'Super Admin');
 
         if (! $isSuperAdmin) {
             $check = $pklService->canFillForDate($student, $targetDate, Carbon::now('Asia/Jakarta'));
@@ -57,6 +66,16 @@ class CreatePklJournal extends CreateRecord
             }
             $event = $check['event'];
         } else {
+            $alreadyExists = PklJournal::where('student_id', $student->id)
+                ->whereDate('date', $targetDate->toDateString())
+                ->exists();
+
+            if ($alreadyExists) {
+                throw ValidationException::withMessages([
+                    'date' => 'Jurnal PKL untuk siswa ini pada tanggal tersebut sudah ada.',
+                ]);
+            }
+
             $event = $pklService->getActivePklEventForGrade($pklService->getStudentGrade($student), $targetDate);
         }
 
@@ -71,6 +90,11 @@ class CreatePklJournal extends CreateRecord
         $data['dudi_id'] = $activePlacement?->dudi_id;
         if ($activePlacement?->dudi) {
             $data['workplace_name'] = $activePlacement->dudi->name;
+        }
+        if (($data['status'] ?? 'Hadir') !== 'Hadir') {
+            $data['work_mode'] = null;
+        } elseif (empty($data['work_mode'])) {
+            $data['work_mode'] = 'WFO';
         }
         $data['submitted_at'] = Carbon::now('Asia/Jakarta');
 

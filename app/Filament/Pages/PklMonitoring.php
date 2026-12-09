@@ -172,7 +172,15 @@ class PklMonitoring extends Page implements HasForms
      */
     public function getMonitoringDataProperty(): array
     {
-        $date = $this->selectedDate ?: Carbon::today('Asia/Jakarta')->toDateString();
+        try {
+            $targetDate = filled($this->selectedDate)
+                ? Carbon::parse($this->selectedDate, 'Asia/Jakarta')->startOfDay()
+                : Carbon::today('Asia/Jakarta');
+        } catch (\Throwable) {
+            $targetDate = Carbon::today('Asia/Jakarta');
+        }
+
+        $date = $targetDate->toDateString();
 
         $placements = $this->basePlacementsQuery()
             ->when($this->dudiId, fn (Builder $q) => $q->where('dudi_id', $this->dudiId))
@@ -180,33 +188,35 @@ class PklMonitoring extends Page implements HasForms
                 $q->whereHas('student', fn (Builder $sq) => $sq->where('classroom_id', $this->classroomId));
             })
             ->get()
+            ->filter(fn (PklPlacement $p): bool => $p->student !== null && ! $p->student->trashed())
             ->sortBy(fn (PklPlacement $p) => $p->student?->full_name ?? '')
             ->values();
 
         $studentIds = $placements->pluck('student_id')->unique()->all();
 
-        $todayJournals = PklJournal::query()
-            ->whereIn('student_id', $studentIds)
-            ->whereDate('date', $date)
-            ->get()
-            ->keyBy('student_id');
+        $todayJournals = ! empty($studentIds)
+            ? PklJournal::query()
+                ->whereIn('student_id', $studentIds)
+                ->whereDate('date', $date)
+                ->get()
+                ->keyBy('student_id')
+            : collect();
 
-        $totalCounts = PklJournal::query()
-            ->whereIn('student_id', $studentIds)
-            ->selectRaw('student_id, COUNT(*) as total')
-            ->groupBy('student_id')
-            ->pluck('total', 'student_id');
+        $totalCounts = ! empty($studentIds)
+            ? PklJournal::query()
+                ->whereIn('student_id', $studentIds)
+                ->selectRaw('student_id, COUNT(*) as total')
+                ->groupBy('student_id')
+                ->pluck('total', 'student_id')
+            : collect();
 
         $rows = [];
         $filledCount = 0;
-        $targetDate = Carbon::parse($date, 'Asia/Jakarta');
         $pklService = app(PklService::class);
+        $unfilledStatusCache = [];
 
         foreach ($placements as $placement) {
             $student = $placement->student;
-            if (! $student) {
-                continue;
-            }
 
             /** @var PklJournal|null $journal */
             $journal = $todayJournals->get($student->id);
@@ -223,7 +233,13 @@ class PklMonitoring extends Page implements HasForms
                 continue;
             }
 
-            $dailyStatus = $pklService->resolveDailyJournalStatus($placement, $journal, $targetDate);
+            if ($journal) {
+                $dailyStatus = $pklService->resolveDailyJournalStatus($placement, $journal, $targetDate);
+            } else {
+                $grade = $pklService->getStudentGrade($student) ?? 'none';
+                $cacheKey = $grade.'|'.($placement->academic_year_id ?? 'active').'|'.($placement->end_date?->toDateString() ?? 'none');
+                $dailyStatus = $unfilledStatusCache[$cacheKey] ??= $pklService->resolveDailyJournalStatus($placement, null, $targetDate);
+            }
 
             $rows[] = [
                 'student_name' => $student->full_name,
@@ -253,7 +269,7 @@ class PklMonitoring extends Page implements HasForms
                 'unfilled' => $unfilled,
                 'percentage' => $percentage,
             ],
-            'date_label' => Carbon::parse($date)->locale('id')->translatedFormat('l, d F Y'),
+            'date_label' => $targetDate->copy()->locale('id')->translatedFormat('l, d F Y'),
         ];
     }
 }

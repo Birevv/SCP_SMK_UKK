@@ -8,11 +8,11 @@ use App\Models\User;
 use App\Services\PklService;
 use Carbon\Carbon;
 use Filament\Forms\Components\DatePicker;
-use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
@@ -23,6 +23,59 @@ class PklJournalForm
     {
         return $schema
             ->components([
+                Select::make('student_id')
+                    ->label('Siswa PKL')
+                    ->placeholder('Pilih siswa PKL...')
+                    ->visible(function (): bool {
+                        /** @var User|null $user */
+                        $user = Auth::user();
+
+                        return $user !== null
+                            && ($user->hasRole('Super Admin') || $user->role?->name === 'Super Admin');
+                    })
+                    ->required(function (): bool {
+                        /** @var User|null $user */
+                        $user = Auth::user();
+
+                        return $user !== null
+                            && ($user->hasRole('Super Admin') || $user->role?->name === 'Super Admin');
+                    })
+                    ->options(function (): array {
+                        return User::query()
+                            ->where('status', 'Aktif')
+                            ->whereHas('role', fn ($q) => $q->where('name', 'Siswa'))
+                            ->with('classroom')
+                            ->orderBy('full_name')
+                            ->get()
+                            ->mapWithKeys(function (User $student): array {
+                                $className = $student->classroom?->name;
+
+                                return [
+                                    $student->id => $className
+                                        ? "{$student->full_name} ({$className})"
+                                        : $student->full_name,
+                                ];
+                            })
+                            ->all();
+                    })
+                    ->searchable()
+                    ->preload()
+                    ->optionsLimit(500)
+                    ->live()
+                    ->afterStateUpdated(function ($state, Set $set): void {
+                        $student = $state ? User::find((int) $state) : null;
+                        if (! $student) {
+                            return;
+                        }
+
+                        $activeDudi = $student->activePklPlacement()->with('dudi')->first()?->dudi?->name;
+                        if ($activeDudi) {
+                            $set('workplace_name', $activeDudi);
+                        }
+                    })
+                    ->disabledOn('edit')
+                    ->columnSpanFull(),
+
                 DatePicker::make('date')
                     ->default(fn () => request()->query('date') ?: Carbon::today('Asia/Jakarta')->toDateString())
                     ->required()
@@ -171,16 +224,6 @@ class PklJournalForm
                     ->validationMessages([
                         'required' => 'Bukti foto kegiatan PKL wajib diambil secara realtime.',
                     ]),
-
-                Hidden::make('student_id')
-                    ->default(fn () => Auth::id())
-                    ->dehydrated(function (): bool {
-                        /** @var User|null $user */
-                        $user = Auth::user();
-
-                        return $user !== null
-                            && ($user->hasRole('Super Admin') || $user->role?->name === 'Super Admin');
-                    }),
             ]);
     }
 }

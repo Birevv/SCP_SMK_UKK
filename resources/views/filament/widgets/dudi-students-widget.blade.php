@@ -215,7 +215,7 @@
                                             Cetak Raport
                                         </a>
                                     @else
-                                        <a href="{{ $raportCreateUrl }}" class="dudi-btn dudi-btn-secondary" style="min-height: 34px; padding: 5px 10px;">
+                                        <a href="{{ $row['grade_url'] ?? $raportCreateUrl }}" class="dudi-btn dudi-btn-secondary" style="min-height: 34px; padding: 5px 10px;">
                                             Nilai
                                         </a>
                                     @endif

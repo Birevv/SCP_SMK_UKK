@@ -15,6 +15,28 @@ class CreatePklAssessment extends CreateRecord
 {
     protected static string $resource = PklAssessmentResource::class;
 
+    protected function afterFill(): void
+    {
+        $requestedPlacementId = request()->query('placement_id');
+        if (! $requestedPlacementId) {
+            return;
+        }
+
+        $placement = PklAssessmentResource::resolvePlacementForForm($requestedPlacementId);
+        if (! $placement || $placement->status === 'Dibatalkan') {
+            return;
+        }
+
+        if (PklAssessment::where('pkl_placement_id', $placement->id)->exists()) {
+            return;
+        }
+
+        $this->form->fill(array_merge($this->data ?? [], [
+            'pkl_placement_id' => $placement->id,
+            'instructor_name' => $placement->dudi?->contact_person ?: null,
+        ]));
+    }
+
     protected function mutateFormDataBeforeCreate(array $data): array
     {
         $placementId = (int) ($data['pkl_placement_id'] ?? 0);

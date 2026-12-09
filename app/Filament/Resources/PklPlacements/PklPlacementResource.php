@@ -18,6 +18,7 @@ use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
@@ -101,7 +102,24 @@ class PklPlacementResource extends Resource
                         ->pluck('full_name', 'id'))
                     ->searchable()
                     ->preload()
-                    ->required(),
+                    ->required()
+                    ->rule(fn (Get $get, ?PklPlacement $record): \Closure => function (string $attribute, mixed $value, \Closure $fail) use ($get, $record): void {
+                        if (($get('status') ?? 'Aktif') !== 'Aktif' || ! $value) {
+                            return;
+                        }
+
+                        $academicYearId = $get('academic_year_id');
+                        $duplicate = PklPlacement::query()
+                            ->where('student_id', (int) $value)
+                            ->where('status', 'Aktif')
+                            ->when($academicYearId, fn (Builder $q) => $q->where('academic_year_id', (int) $academicYearId))
+                            ->when($record, fn (Builder $q) => $q->where('id', '!=', $record->id))
+                            ->exists();
+
+                        if ($duplicate) {
+                            $fail('Siswa ini sudah memiliki penempatan PKL berstatus Aktif pada tahun ajaran yang sama.');
+                        }
+                    }),
 
                 Select::make('dudi_id')
                     ->label('Instansi / DUDI')

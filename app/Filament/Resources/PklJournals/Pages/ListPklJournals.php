@@ -70,26 +70,49 @@ class ListPklJournals extends ListRecords
             return $formatStudents(User::whereIn('id', $studentIds));
         }
 
-        if ($user->isPklSupervisor()) {
-            $studentIds = $user->supervisedPklPlacements()
-                ->where('status', '!=', 'Dibatalkan')
-                ->pluck('student_id')
-                ->unique()
-                ->all();
+        $isWaliKelas = $user->hasRole('Wali Kelas') || $user->role?->name === 'Wali Kelas';
+        $isSupervisor = $user->isPklSupervisor();
 
-            return $formatStudents(User::whereIn('id', $studentIds));
+        if ($isSupervisor || $isWaliKelas) {
+            $supervisedStudentIds = $isSupervisor
+                ? $user->supervisedPklPlacements()
+                    ->where('status', '!=', 'Dibatalkan')
+                    ->pluck('student_id')
+                    ->unique()
+                    ->all()
+                : [];
+
+            $classroomIds = [];
+            if ($isWaliKelas) {
+                $classroomIds = $user->classrooms()->pluck('classrooms.id')->all();
+                if ($user->classroom_id) {
+                    $classroomIds[] = $user->classroom_id;
+                }
+                $classroomIds = array_values(array_unique($classroomIds));
+            }
+
+            if (empty($supervisedStudentIds) && empty($classroomIds)) {
+                return [];
+            }
+
+            return $formatStudents(
+                User::whereHas('role', fn (Builder $q) => $q->where('name', 'Siswa'))
+                    ->where(function (Builder $q) use ($supervisedStudentIds, $classroomIds, $onlyPklStudents): void {
+                        if (! empty($supervisedStudentIds)) {
+                            $q->whereIn('id', $supervisedStudentIds);
+                        }
+                        if (! empty($classroomIds)) {
+                            $method = empty($supervisedStudentIds) ? 'where' : 'orWhere';
+                            $q->{$method}(function (Builder $wali) use ($classroomIds, $onlyPklStudents): void {
+                                $wali->whereIn('classroom_id', $classroomIds)
+                                    ->tap($onlyPklStudents);
+                            });
+                        }
+                    })
+            );
         }
 
-        $classroomIds = $user->classrooms()->pluck('classrooms.id')->all();
-        if ($user->classroom_id) {
-            $classroomIds[] = $user->classroom_id;
-        }
-
-        return $formatStudents(
-            User::whereIn('classroom_id', array_unique($classroomIds))
-                ->whereHas('role', fn (Builder $q) => $q->where('name', 'Siswa'))
-                ->tap($onlyPklStudents)
-        );
+        return [];
     }
 
     protected function getHeaderActions(): array
