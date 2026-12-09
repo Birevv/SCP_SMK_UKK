@@ -9,6 +9,7 @@ use App\Filament\Pages\Auth\VerifyOtp;
 use App\Filament\Pages\Dashboard;
 use App\Filament\Profile\EditProfile;
 use App\Http\Middleware\DisableBrowserCache;
+use App\Http\Middleware\EnforceWebIdleTimeout;
 use BezhanSalleh\FilamentShield\FilamentShieldPlugin;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
@@ -77,6 +78,10 @@ class AdminPanelProvider extends PanelProvider
                 PanelsRenderHook::AUTH_LOGIN_FORM_AFTER,
                 fn () => view('filament.pages.auth.back-to-landing'),
             )
+            ->renderHook(
+                PanelsRenderHook::BODY_END,
+                fn () => view('filament.components.idle-timeout-watcher'),
+            )
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
             ->pages([
@@ -98,6 +103,7 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->authMiddleware([
                 Authenticate::class,
+                EnforceWebIdleTimeout::class,
             ]);
     }
 }

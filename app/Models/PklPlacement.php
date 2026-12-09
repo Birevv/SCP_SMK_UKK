@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class PklPlacement extends Model
 {
@@ -61,5 +62,10 @@ class PklPlacement extends Model
     public function journals(): HasMany
     {
         return $this->hasMany(PklJournal::class);
+    }
+
+    public function assessment(): HasOne
+    {
+        return $this->hasOne(PklAssessment::class, 'pkl_placement_id');
     }
 }

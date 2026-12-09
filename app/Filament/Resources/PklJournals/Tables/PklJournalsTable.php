@@ -11,10 +11,13 @@ use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
+use Filament\Forms\Components\Select;
 use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
 
@@ -110,6 +113,44 @@ class PklJournalsTable
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
+                Filter::make('period')
+                    ->label('Bulan & Tahun')
+                    ->form([
+                        Select::make('month')
+                            ->label('Bulan')
+                            ->options([
+                                1 => 'Januari',
+                                2 => 'Februari',
+                                3 => 'Maret',
+                                4 => 'April',
+                                5 => 'Mei',
+                                6 => 'Juni',
+                                7 => 'Juli',
+                                8 => 'Agustus',
+                                9 => 'September',
+                                10 => 'Oktober',
+                                11 => 'November',
+                                12 => 'Desember',
+                            ])
+                            ->placeholder('Semua Bulan'),
+                        Select::make('year')
+                            ->label('Tahun')
+                            ->options(function (): array {
+                                $current = (int) now('Asia/Jakarta')->year;
+                                $years = [];
+                                for ($y = $current - 1; $y <= $current + 2; $y++) {
+                                    $years[$y] = (string) $y;
+                                }
+
+                                return $years;
+                            })
+                            ->placeholder('Semua Tahun'),
+                    ])
+                    ->query(function (Builder $query, array $data): Builder {
+                        return $query
+                            ->when($data['month'] ?? null, fn (Builder $q, $month) => $q->whereMonth('date', (int) $month))
+                            ->when($data['year'] ?? null, fn (Builder $q, $year) => $q->whereYear('date', (int) $year));
+                    }),
                 SelectFilter::make('status')
                     ->label('Status')
                     ->options([

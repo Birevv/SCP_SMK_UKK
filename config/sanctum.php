@@ -50,7 +50,9 @@ return [
     |
     */
 
-    'expiration' => null,
+    'expiration' => env('SANCTUM_EXPIRATION', 60),
+
+    'idle_timeout' => (int) env('SANCTUM_IDLE_TIMEOUT', 60),
 
     /*
     |--------------------------------------------------------------------------
