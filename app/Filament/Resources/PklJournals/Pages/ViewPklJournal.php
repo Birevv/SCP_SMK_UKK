@@ -20,7 +20,7 @@ class ViewPklJournal extends ViewRecord
     {
         /** @var User|null $user */
         $user = Auth::user();
-        if (! $user || $user->isIndustryMentor()) {
+        if (! $user) {
             return false;
         }
 
@@ -29,7 +29,38 @@ class ViewPklJournal extends ViewRecord
             return true;
         }
 
-        return $user->isPklSupervisor();
+        /** @var PklJournal $record */
+        $record = $this->record;
+
+        if ($user->isIndustryMentor()) {
+            $dudiIds = $user->managedDudis()->pluck('id')->all();
+            if (empty($dudiIds)) {
+                return false;
+            }
+
+            if ($record->dudi_id && in_array($record->dudi_id, $dudiIds, true)) {
+                return ! $record->pkl_placement_id || $record->placement?->status !== 'Dibatalkan';
+            }
+
+            return $record->dudi_id === null
+                && (bool) $record->student?->pklPlacements()
+                    ->whereIn('dudi_id', $dudiIds)
+                    ->where('status', '!=', 'Dibatalkan')
+                    ->exists();
+        }
+
+        if ($user->isPklSupervisor()) {
+            if ($record->placement && $record->placement->status !== 'Dibatalkan') {
+                return $record->placement->supervisor_teacher_id === $user->id;
+            }
+
+            return $user->supervisedPklPlacements()
+                ->where('student_id', $record->student_id)
+                ->where('status', '!=', 'Dibatalkan')
+                ->exists();
+        }
+
+        return false;
     }
 
     protected function getHeaderActions(): array
@@ -55,6 +86,8 @@ class ViewPklJournal extends ViewRecord
                 ->modalHeading('Setujui Jurnal PKL')
                 ->modalDescription('Setelah disetujui, siswa tidak dapat mengubah jurnal ini lagi.')
                 ->action(function () use ($record): void {
+                    abort_unless($this->canValidateRecord(), 403);
+
                     $record->update([
                         'validation_status' => 'approved',
                         'validated_by' => Auth::id(),
@@ -74,6 +107,8 @@ class ViewPklJournal extends ViewRecord
                 ->visible(fn (): bool => $this->canValidateRecord() && $record->validation_status !== 'rejected')
                 ->requiresConfirmation()
                 ->action(function () use ($record): void {
+                    abort_unless($this->canValidateRecord(), 403);
+
                     $record->update([
                         'validation_status' => 'rejected',
                         'validated_by' => Auth::id(),

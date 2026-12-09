@@ -93,8 +93,18 @@ class PklJournalResource extends Resource
             }
 
             return $query->where(function (Builder $q) use ($dudiIds) {
-                $q->whereIn('dudi_id', $dudiIds)
-                    ->orWhereHas('student.pklPlacements', fn (Builder $sub) => $sub->whereIn('dudi_id', $dudiIds));
+                $q->where(function (Builder $byDudi) use ($dudiIds) {
+                    $byDudi->whereIn('dudi_id', $dudiIds)
+                        ->where(function (Builder $pl) {
+                            $pl->whereNull('pkl_placement_id')
+                                ->orWhereHas('placement', fn (Builder $p) => $p->where('status', '!=', 'Dibatalkan'));
+                        });
+                })->orWhere(function (Builder $legacy) use ($dudiIds) {
+                    $legacy->whereNull('dudi_id')
+                        ->whereHas('student.pklPlacements', fn (Builder $sub) => $sub
+                            ->whereIn('dudi_id', $dudiIds)
+                            ->where('status', '!=', 'Dibatalkan'));
+                });
             });
         }
 

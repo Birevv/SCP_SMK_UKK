@@ -8,6 +8,7 @@ use App\Filament\Resources\PklAssessments\Pages\ListPklAssessments;
 use App\Filament\Resources\PklAssessments\PklAssessmentResource;
 use App\Filament\Resources\PklJournals\Pages\EditPklJournal;
 use App\Filament\Resources\PklJournals\Pages\ListPklJournals;
+use App\Filament\Resources\PklJournals\Pages\ViewPklJournal;
 use App\Filament\Resources\PklPlacements\Pages\ListPklPlacements;
 use App\Models\AcademicEvent;
 use App\Models\ClassLevel;
@@ -416,6 +417,168 @@ class PklSecurityAuditTest extends TestCase
             $this->assertSame('PT Resmi Penempatan A', $journal->fresh()->workplace_name);
         } finally {
             Carbon::setTestNow();
+        }
+    }
+
+    public function test_sec_05_and_bug_03_journal_validation_and_cancelled_dudi_access(): void
+    {
+        $level = ClassLevel::firstOrCreate(['name' => 'XII'], ['level' => 12]);
+        $major = Major::firstOrCreate(['code' => 'RPL'], ['name' => 'Rekayasa Perangkat Lunak']);
+        $rombel = Rombel::firstOrCreate(['number' => 1], ['name' => '1']);
+        $classroom = Classroom::create([
+            'name' => 'XII RPL 1',
+            'class_level_id' => $level->id,
+            'major_id' => $major->id,
+            'rombel_id' => $rombel->id,
+        ]);
+
+        // Wali Kelas yang juga menjadi Guru Pembimbing untuk studentA (BUKAN studentB)
+        $waliSupervisor = $this->createUser('Wali Kelas', 'wali_sec05');
+        $waliSupervisor->update(['classroom_id' => $classroom->id]);
+        $otherGuru = $this->createUser('Guru', 'guru_other_sec05');
+
+        $studentA = $this->createUser('Siswa', 'siswa_sec05_a');
+        $studentA->update(['classroom_id' => $classroom->id]);
+
+        $studentB = $this->createUser('Siswa', 'siswa_sec05_b');
+        $studentB->update(['classroom_id' => $classroom->id]);
+
+        $dudiA = Dudi::create(['name' => 'PT Validasi A']);
+        $dudiB = Dudi::create(['name' => 'PT Validasi B']);
+        $mentorA = app(DudiAccountService::class)->ensureIndustryMentorAccount($dudiA)['user'];
+        $mentorB = app(DudiAccountService::class)->ensureIndustryMentorAccount($dudiB)['user'];
+
+        $placementA = PklPlacement::create([
+            'student_id' => $studentA->id,
+            'dudi_id' => $dudiA->id,
+            'supervisor_teacher_id' => $waliSupervisor->id,
+            'status' => 'Aktif',
+        ]);
+        $placementB = PklPlacement::create([
+            'student_id' => $studentB->id,
+            'dudi_id' => $dudiB->id,
+            'supervisor_teacher_id' => $otherGuru->id,
+            'status' => 'Aktif',
+        ]);
+        // Penempatan lama studentB di DUDI A yang sudah DIBATALKAN
+        PklPlacement::create([
+            'student_id' => $studentB->id,
+            'dudi_id' => $dudiA->id,
+            'supervisor_teacher_id' => $otherGuru->id,
+            'status' => 'Dibatalkan',
+        ]);
+
+        $journalA = PklJournal::create([
+            'student_id' => $studentA->id,
+            'classroom_id' => $classroom->id,
+            'dudi_id' => $dudiA->id,
+            'pkl_placement_id' => $placementA->id,
+            'date' => '2026-12-15',
+            'status' => 'Hadir',
+            'work_mode' => 'WFO',
+            'workplace_name' => $dudiA->name,
+            'activity_description' => 'Jurnal siswa A',
+        ]);
+        $journalB = PklJournal::create([
+            'student_id' => $studentB->id,
+            'classroom_id' => $classroom->id,
+            'dudi_id' => $dudiB->id,
+            'pkl_placement_id' => $placementB->id,
+            'date' => '2026-12-15',
+            'status' => 'Hadir',
+            'work_mode' => 'WFO',
+            'workplace_name' => $dudiB->name,
+            'activity_description' => 'Jurnal siswa B',
+        ]);
+
+        // 1. Wali Kelas yang membimbing studentA TIDAK boleh memvalidasi journalB (bukan bimbingan PKL-nya)
+        $this->actingAs($waliSupervisor);
+        Livewire::test(ViewPklJournal::class, ['record' => $journalB->getRouteKey()])
+            ->assertOk()
+            ->assertActionHidden('approve_journal')
+            ->assertActionHidden('reject_journal');
+
+        // Namun BOLEH memvalidasi journalA (siswa bimbingan PKL-nya)
+        Livewire::test(ViewPklJournal::class, ['record' => $journalA->getRouteKey()])
+            ->assertOk()
+            ->assertActionVisible('approve_journal')
+            ->callAction('approve_journal');
+
+        $this->assertSame('approved', $journalA->fresh()->validation_status);
+        $this->assertSame($waliSupervisor->id, $journalA->fresh()->validated_by);
+
+        // 2. BUG-03: Pembimbing Industri B BOLEH memvalidasi jurnal siswa DUDI B miliknya
+        $this->actingAs($mentorB);
+        Livewire::test(ViewPklJournal::class, ['record' => $journalB->getRouteKey()])
+            ->assertOk()
+            ->assertActionVisible('approve_journal')
+            ->callAction('approve_journal');
+
+        $this->assertSame('approved', $journalB->fresh()->validation_status);
+        $this->assertSame($mentorB->id, $journalB->fresh()->validated_by);
+
+        // 3. SEC-05: Pembimbing Industri A TIDAK boleh melihat atau export jurnal studentB (penempatannya di DUDI A sudah Dibatalkan)
+        $this->actingAs($mentorA);
+        $this->assertFalse($mentorA->can('view', $journalB));
+        $this->get(route('pkl-journals.export-monthly-print', [
+            'student_id' => $studentB->id,
+            'month' => 12,
+            'year' => 2026,
+        ]))->assertForbidden();
+    }
+
+    public function test_sec_06_excel_export_neutralizes_formula_injection(): void
+    {
+        $student = $this->createUser('Siswa', 'siswa_sec06_excel');
+        $dudi = Dudi::create(['name' => 'PT Excel Aman']);
+        $placement = PklPlacement::create([
+            'student_id' => $student->id,
+            'dudi_id' => $dudi->id,
+            'status' => 'Aktif',
+        ]);
+
+        PklJournal::create([
+            'student_id' => $student->id,
+            'dudi_id' => $dudi->id,
+            'pkl_placement_id' => $placement->id,
+            'date' => '2026-12-15',
+            'status' => 'Hadir',
+            'work_mode' => 'WFO',
+            'workplace_name' => $dudi->name,
+            'activity_description' => '=CMD|\' /C calc\'!A0',
+            'notes' => '+SUM(1,2)',
+        ]);
+
+        $this->actingAs($student);
+        $response = $this->get(route('pkl-journals.export-monthly-excel', [
+            'month' => 12,
+            'year' => 2026,
+        ]));
+
+        $response->assertOk();
+        $binary = $response->streamedContent();
+        $tmpBase = tempnam(sys_get_temp_dir(), 'sec06_');
+        $tmpXlsx = $tmpBase.'.xlsx';
+        @unlink($tmpBase);
+        file_put_contents($tmpXlsx, $binary);
+
+        try {
+            $spreadsheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($tmpXlsx);
+            $sheet = $spreadsheet->getActiveSheet();
+
+            $activityCell = $sheet->getCell('F8');
+            $notesCell = $sheet->getCell('G8');
+
+            $this->assertSame(\PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING, $activityCell->getDataType());
+            $this->assertSame("'=CMD|' /C calc'!A0", $activityCell->getValue());
+
+            $this->assertSame(\PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING, $notesCell->getDataType());
+            $this->assertSame("'+SUM(1,2)", $notesCell->getValue());
+
+            $spreadsheet->disconnectWorksheets();
+            unset($spreadsheet);
+        } finally {
+            @unlink($tmpXlsx);
         }
     }
 }

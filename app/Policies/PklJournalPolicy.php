@@ -50,12 +50,19 @@ class PklJournalPolicy
 
         if ($authUser->isIndustryMentor()) {
             $dudiIds = $authUser->managedDudis()->pluck('id')->all();
-            if ($pklJournal->dudi_id && in_array($pklJournal->dudi_id, $dudiIds, true)) {
-                return true;
+            if (empty($dudiIds)) {
+                return false;
             }
 
-            return ! empty($dudiIds)
-                && $pklJournal->student?->pklPlacements()->whereIn('dudi_id', $dudiIds)->exists();
+            if ($pklJournal->dudi_id) {
+                return in_array($pklJournal->dudi_id, $dudiIds, true)
+                    && (! $pklJournal->pkl_placement_id || $pklJournal->placement?->status !== 'Dibatalkan');
+            }
+
+            return (bool) $pklJournal->student?->pklPlacements()
+                ->whereIn('dudi_id', $dudiIds)
+                ->where('status', '!=', 'Dibatalkan')
+                ->exists();
         }
 
         if ($authUser->isPklSupervisor()) {

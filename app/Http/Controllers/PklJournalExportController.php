@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
@@ -53,19 +54,19 @@ class PklJournalExportController extends Controller
         $sheet->getStyle('A1')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
 
         $sheet->setCellValue('A3', 'Nama Siswa');
-        $sheet->setCellValue('B3', ': '.$student->full_name);
+        $sheet->setCellValueExplicit('B3', ': '.$this->sanitizeSpreadsheetValue($student->full_name), DataType::TYPE_STRING);
         $sheet->setCellValue('E3', 'Periode Bulan');
-        $sheet->setCellValue('F3', ': '.$monthLabel);
+        $sheet->setCellValueExplicit('F3', ': '.$monthLabel, DataType::TYPE_STRING);
 
         $sheet->setCellValue('A4', 'Kelas');
-        $sheet->setCellValue('B4', ': '.($student->classroom?->name ?? '-'));
+        $sheet->setCellValueExplicit('B4', ': '.$this->sanitizeSpreadsheetValue($student->classroom?->name ?? '-'), DataType::TYPE_STRING);
         $sheet->setCellValue('E4', 'Instansi / DUDI');
-        $sheet->setCellValue('F4', ': '.($placement?->dudi?->name ?? $journals->first()?->resolved_workplace_name ?? '-'));
+        $sheet->setCellValueExplicit('F4', ': '.$this->sanitizeSpreadsheetValue($placement?->dudi?->name ?? $journals->first()?->resolved_workplace_name ?? '-'), DataType::TYPE_STRING);
 
         $sheet->setCellValue('A5', 'Guru Pembimbing');
-        $sheet->setCellValue('B5', ': '.($placement?->supervisorTeacher?->full_name ?? '-'));
+        $sheet->setCellValueExplicit('B5', ': '.$this->sanitizeSpreadsheetValue($placement?->supervisorTeacher?->full_name ?? '-'), DataType::TYPE_STRING);
         $sheet->setCellValue('E5', 'Rekap Hadir/Sakit/Izin');
-        $sheet->setCellValue('F5', ": {$summary['hadir']} / {$summary['sakit']} / {$summary['izin']} (Total: {$summary['total']})");
+        $sheet->setCellValueExplicit('F5', ": {$summary['hadir']} / {$summary['sakit']} / {$summary['izin']} (Total: {$summary['total']})", DataType::TYPE_STRING);
 
         $headers = ['No', 'Tanggal', 'Status', 'Mode Kerja', 'Instansi / DUDI', 'Uraian Kegiatan', 'Catatan'];
         $headerRow = 7;
@@ -83,12 +84,12 @@ class PklJournalExportController extends Controller
         $row = $headerRow + 1;
         foreach ($journals as $i => $journal) {
             $sheet->setCellValue("A{$row}", $i + 1);
-            $sheet->setCellValue("B{$row}", $journal->date?->locale('id')->translatedFormat('d M Y') ?? '-');
-            $sheet->setCellValue("C{$row}", $journal->status);
-            $sheet->setCellValue("D{$row}", $journal->work_mode ?? '-');
-            $sheet->setCellValue("E{$row}", $journal->resolved_workplace_name ?? '-');
-            $sheet->setCellValue("F{$row}", $journal->activity_description);
-            $sheet->setCellValue("G{$row}", $journal->notes ?? '-');
+            $sheet->setCellValueExplicit("B{$row}", $journal->date?->locale('id')->translatedFormat('d M Y') ?? '-', DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("C{$row}", $this->sanitizeSpreadsheetValue($journal->status), DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("D{$row}", $this->sanitizeSpreadsheetValue($journal->work_mode ?? '-'), DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("E{$row}", $this->sanitizeSpreadsheetValue($journal->resolved_workplace_name ?? '-'), DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("F{$row}", $this->sanitizeSpreadsheetValue($journal->activity_description), DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("G{$row}", $this->sanitizeSpreadsheetValue($journal->notes ?? '-'), DataType::TYPE_STRING);
             $row++;
         }
 
@@ -103,8 +104,8 @@ class PklJournalExportController extends Controller
         $sigRow = $lastDataRow + 3;
         $sheet->setCellValue("B{$sigRow}", 'Guru Pembimbing Sekolah,');
         $sheet->setCellValue("F{$sigRow}", 'Pembimbing Industri,');
-        $sheet->setCellValue('B'.($sigRow + 4), $placement?->supervisorTeacher?->full_name ?? '.................................');
-        $sheet->setCellValue('F'.($sigRow + 4), $placement?->dudi?->contact_person ?? '.................................');
+        $sheet->setCellValueExplicit('B'.($sigRow + 4), $this->sanitizeSpreadsheetValue($placement?->supervisorTeacher?->full_name ?? '.................................'), DataType::TYPE_STRING);
+        $sheet->setCellValueExplicit('F'.($sigRow + 4), $this->sanitizeSpreadsheetValue($placement?->dudi?->contact_person ?? '.................................'), DataType::TYPE_STRING);
 
         foreach (['A' => 6, 'B' => 16, 'C' => 12, 'D' => 12, 'E' => 26, 'F' => 45, 'G' => 25] as $col => $width) {
             $sheet->getColumnDimension($col)->setWidth($width);
@@ -205,7 +206,10 @@ class PklJournalExportController extends Controller
             if ($authUser->isIndustryMentor()) {
                 $dudiIds = $authUser->managedDudis()->pluck('id')->all();
                 $allowed = ! empty($dudiIds)
-                    && $student->pklPlacements()->whereIn('dudi_id', $dudiIds)->exists();
+                    && $student->pklPlacements()
+                        ->whereIn('dudi_id', $dudiIds)
+                        ->where('status', '!=', 'Dibatalkan')
+                        ->exists();
             }
 
             if (! $allowed && $authUser->isPklSupervisor()) {
@@ -228,12 +232,21 @@ class PklJournalExportController extends Controller
             }
         }
 
-        $journals = PklJournal::with(['dudi', 'placement'])
+        $journalsQuery = PklJournal::with(['dudi', 'placement'])
             ->where('student_id', $student->id)
             ->whereMonth('date', $month)
             ->whereYear('date', $year)
-            ->orderBy('date')
-            ->get();
+            ->orderBy('date');
+
+        if (! $isAdmin && ! $isStudent && $authUser->isIndustryMentor()) {
+            $dudiIds = $authUser->managedDudis()->pluck('id')->all();
+            $journalsQuery->where(function ($q) use ($dudiIds): void {
+                $q->whereIn('dudi_id', $dudiIds)
+                    ->orWhereNull('dudi_id');
+            });
+        }
+
+        $journals = $journalsQuery->get();
 
         $summary = [
             'hadir' => $journals->where('status', 'Hadir')->count(),
@@ -257,5 +270,24 @@ class PklJournalExportController extends Controller
             'year' => $year,
             'monthLabel' => $monthLabel,
         ];
+    }
+
+    /**
+     * Mencegah Excel Formula Injection (CSV/XLSX Injection) dengan menetralkan karakter awalan rumus.
+     */
+    protected function sanitizeSpreadsheetValue(?string $value): string
+    {
+        $text = (string) ($value ?? '');
+        $trimmed = ltrim($text);
+
+        if ($trimmed === '' || $trimmed === '-') {
+            return $text;
+        }
+
+        if (preg_match('/^[=+\-@\t\r]/', $trimmed) === 1) {
+            return "'".$text;
+        }
+
+        return $text;
     }
 }
