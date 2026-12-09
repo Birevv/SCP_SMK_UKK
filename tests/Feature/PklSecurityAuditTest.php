@@ -3,11 +3,18 @@
 namespace Tests\Feature;
 
 use App\Filament\Resources\PklAssessments\Pages\CreatePklAssessment;
+use App\Filament\Resources\PklAssessments\Pages\ListPklAssessments;
 use App\Filament\Resources\PklAssessments\PklAssessmentResource;
+use App\Filament\Resources\PklJournals\Pages\ListPklJournals;
+use App\Filament\Resources\PklPlacements\Pages\ListPklPlacements;
+use App\Models\ClassLevel;
+use App\Models\Classroom;
 use App\Models\Dudi;
+use App\Models\Major;
 use App\Models\PklAssessment;
 use App\Models\PklPlacement;
 use App\Models\Role;
+use App\Models\Rombel;
 use App\Models\User;
 use App\Services\DudiAccountService;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -250,5 +257,76 @@ class PklSecurityAuditTest extends TestCase
         $guruIds = PklAssessmentResource::getEloquentQuery()->pluck('id')->all();
         $this->assertSame([$assessmentA->id], $guruIds);
         $this->assertFalse($guruA->fresh()->can('view', $assessmentB));
+    }
+
+    public function test_sec_03_industry_mentor_table_filters_do_not_leak_other_dudis_users_or_classrooms(): void
+    {
+        $level = ClassLevel::firstOrCreate(['name' => 'XII'], ['level' => 12]);
+        $major = Major::firstOrCreate(['code' => 'RPL'], ['name' => 'Rekayasa Perangkat Lunak']);
+        $rombel1 = Rombel::firstOrCreate(['number' => 1], ['name' => '1']);
+        $rombel2 = Rombel::firstOrCreate(['number' => 2], ['name' => '2']);
+
+        $classA = Classroom::create([
+            'name' => 'XII RPL 1',
+            'class_level_id' => $level->id,
+            'major_id' => $major->id,
+            'rombel_id' => $rombel1->id,
+        ]);
+        $classB = Classroom::create([
+            'name' => 'XII AKL 9 Rahasia',
+            'class_level_id' => $level->id,
+            'major_id' => $major->id,
+            'rombel_id' => $rombel2->id,
+        ]);
+
+        $studentA = $this->createUser('Siswa', 'siswa_sec03_a');
+        $studentA->update(['full_name' => 'Siswa Milik Dudi A', 'classroom_id' => $classA->id]);
+
+        $studentOther = $this->createUser('Siswa', 'siswa_sec03_b');
+        $studentOther->update(['full_name' => 'Siswa Rahasia Sekolah Lain', 'classroom_id' => $classB->id]);
+
+        $guruA = $this->createUser('Guru', 'guru_sec03_a');
+        $guruA->update(['full_name' => 'Guru Pembimbing A']);
+
+        $guruOther = $this->createUser('Guru', 'guru_sec03_b');
+        $guruOther->update(['full_name' => 'Guru Rahasia Dudi B']);
+
+        $dudiA = Dudi::create(['name' => 'PT Filter Aman A']);
+        $dudiB = Dudi::create(['name' => 'PT Kompetitor Rahasia B']);
+
+        $mentorA = app(DudiAccountService::class)->ensureIndustryMentorAccount($dudiA)['user'];
+
+        PklPlacement::create([
+            'student_id' => $studentA->id,
+            'dudi_id' => $dudiA->id,
+            'supervisor_teacher_id' => $guruA->id,
+            'status' => 'Aktif',
+        ]);
+        PklPlacement::create([
+            'student_id' => $studentOther->id,
+            'dudi_id' => $dudiB->id,
+            'supervisor_teacher_id' => $guruOther->id,
+            'status' => 'Aktif',
+        ]);
+
+        $this->actingAs($mentorA);
+
+        // 1. Penempatan PKL: tidak boleh membocorkan PT Kompetitor B, Guru Rahasia B, atau Siswa Rahasia
+        Livewire::test(ListPklPlacements::class)
+            ->assertOk()
+            ->assertDontSee('PT Kompetitor Rahasia B')
+            ->assertDontSee('Guru Rahasia Dudi B')
+            ->assertDontSee('Siswa Rahasia Sekolah Lain');
+
+        // 2. Jurnal PKL: tidak boleh membocorkan kelas lain atau DUDI kompetitor
+        Livewire::test(ListPklJournals::class)
+            ->assertOk()
+            ->assertDontSee('PT Kompetitor Rahasia B')
+            ->assertDontSee('XII AKL 9 Rahasia');
+
+        // 3. Raport PKL: tidak boleh membocorkan DUDI kompetitor
+        Livewire::test(ListPklAssessments::class)
+            ->assertOk()
+            ->assertDontSee('PT Kompetitor Rahasia B');
     }
 }

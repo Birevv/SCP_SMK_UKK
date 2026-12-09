@@ -190,10 +190,88 @@ class PklPlacementResource extends Resource
             ->filters([
                 SelectFilter::make('dudi_id')
                     ->label('DUDI')
-                    ->relationship('dudi', 'name'),
+                    ->visible(function (): bool {
+                        /** @var User|null $user */
+                        $user = Auth::user();
+                        if (! $user) {
+                            return false;
+                        }
+
+                        if ($user->isIndustryMentor()) {
+                            return $user->managedDudis()->count() > 1;
+                        }
+
+                        return true;
+                    })
+                    ->relationship('dudi', 'name', function (Builder $query): Builder {
+                        /** @var User|null $user */
+                        $user = Auth::user();
+                        if (! $user) {
+                            return $query->whereRaw('1 = 0');
+                        }
+
+                        $isAdmin = $user->hasAnyRole(['Super Admin', 'Waka Kurikulum'])
+                            || in_array($user->role?->name, ['Super Admin', 'Waka Kurikulum'], true);
+
+                        if ($isAdmin) {
+                            return $query->orderBy('name');
+                        }
+
+                        if ($user->isIndustryMentor()) {
+                            $dudiIds = $user->managedDudis()->pluck('id')->all();
+
+                            return ! empty($dudiIds)
+                                ? $query->whereIn('dudis.id', $dudiIds)->orderBy('name')
+                                : $query->whereRaw('1 = 0');
+                        }
+
+                        return $query->whereHas(
+                            'placements',
+                            fn (Builder $q) => $q->where('supervisor_teacher_id', $user->id)
+                        )->orderBy('name');
+                    }),
                 SelectFilter::make('supervisor_teacher_id')
                     ->label('Guru Pembimbing')
-                    ->relationship('supervisorTeacher', 'full_name'),
+                    ->visible(function (): bool {
+                        /** @var User|null $user */
+                        $user = Auth::user();
+                        if (! $user) {
+                            return false;
+                        }
+
+                        $isAdmin = $user->hasAnyRole(['Super Admin', 'Waka Kurikulum'])
+                            || in_array($user->role?->name, ['Super Admin', 'Waka Kurikulum'], true);
+
+                        return $isAdmin || $user->isIndustryMentor();
+                    })
+                    ->relationship('supervisorTeacher', 'full_name', function (Builder $query): Builder {
+                        /** @var User|null $user */
+                        $user = Auth::user();
+                        if (! $user) {
+                            return $query->whereRaw('1 = 0');
+                        }
+
+                        $isAdmin = $user->hasAnyRole(['Super Admin', 'Waka Kurikulum'])
+                            || in_array($user->role?->name, ['Super Admin', 'Waka Kurikulum'], true);
+
+                        if ($isAdmin) {
+                            return $query->whereHas('supervisedPklPlacements')
+                                ->orderBy('full_name');
+                        }
+
+                        if ($user->isIndustryMentor()) {
+                            $dudiIds = $user->managedDudis()->pluck('id')->all();
+
+                            return ! empty($dudiIds)
+                                ? $query->whereHas(
+                                    'supervisedPklPlacements',
+                                    fn (Builder $q) => $q->whereIn('dudi_id', $dudiIds)->where('status', '!=', 'Dibatalkan')
+                                )->orderBy('full_name')
+                                : $query->whereRaw('1 = 0');
+                        }
+
+                        return $query->whereKey($user->id);
+                    }),
                 SelectFilter::make('status')
                     ->label('Status')
                     ->options([

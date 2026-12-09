@@ -175,12 +175,136 @@ class PklJournalsTable
                     ]),
                 SelectFilter::make('classroom_id')
                     ->label('Kelas')
-                    ->relationship('classroom', 'name')
+                    ->relationship('classroom', 'name', function (Builder $query): Builder {
+                        /** @var User|null $user */
+                        $user = Auth::user();
+                        if (! $user) {
+                            return $query->whereRaw('1 = 0');
+                        }
+
+                        $isAdmin = $user->hasAnyRole(['Super Admin', 'Waka Kurikulum'])
+                            || in_array($user->role?->name, ['Super Admin', 'Waka Kurikulum'], true);
+
+                        if ($isAdmin) {
+                            return $query->orderBy('name');
+                        }
+
+                        if ($user->isIndustryMentor()) {
+                            $dudiIds = $user->managedDudis()->pluck('id')->all();
+                            if (empty($dudiIds)) {
+                                return $query->whereRaw('1 = 0');
+                            }
+
+                            $classroomIds = \App\Models\PklPlacement::query()
+                                ->whereIn('dudi_id', $dudiIds)
+                                ->where('status', '!=', 'Dibatalkan')
+                                ->with('student:id,classroom_id')
+                                ->get()
+                                ->pluck('student.classroom_id')
+                                ->filter()
+                                ->unique()
+                                ->values()
+                                ->all();
+
+                            return ! empty($classroomIds)
+                                ? $query->whereIn('classrooms.id', $classroomIds)->orderBy('name')
+                                : $query->whereRaw('1 = 0');
+                        }
+
+                        $classroomIds = [];
+                        if ($user->hasRole('Wali Kelas') || $user->role?->name === 'Wali Kelas') {
+                            $classroomIds = $user->classrooms()->pluck('classrooms.id')->all();
+                            if ($user->classroom_id) {
+                                $classroomIds[] = $user->classroom_id;
+                            }
+                        }
+
+                        if ($user->isPklSupervisor()) {
+                            $supClassroomIds = $user->supervisedPklPlacements()
+                                ->where('status', '!=', 'Dibatalkan')
+                                ->with('student:id,classroom_id')
+                                ->get()
+                                ->pluck('student.classroom_id')
+                                ->filter()
+                                ->all();
+                            $classroomIds = array_merge($classroomIds, $supClassroomIds);
+                        }
+
+                        $classroomIds = array_values(array_unique($classroomIds));
+
+                        return ! empty($classroomIds)
+                            ? $query->whereIn('classrooms.id', $classroomIds)->orderBy('name')
+                            : $query->whereRaw('1 = 0');
+                    })
                     ->visible(! $isStudent),
                 SelectFilter::make('dudi_id')
                     ->label('DUDI / Industri')
-                    ->relationship('dudi', 'name')
-                    ->visible(! $isStudent),
+                    ->relationship('dudi', 'name', function (Builder $query): Builder {
+                        /** @var User|null $user */
+                        $user = Auth::user();
+                        if (! $user) {
+                            return $query->whereRaw('1 = 0');
+                        }
+
+                        $isAdmin = $user->hasAnyRole(['Super Admin', 'Waka Kurikulum'])
+                            || in_array($user->role?->name, ['Super Admin', 'Waka Kurikulum'], true);
+
+                        if ($isAdmin) {
+                            return $query->orderBy('name');
+                        }
+
+                        if ($user->isIndustryMentor()) {
+                            $dudiIds = $user->managedDudis()->pluck('id')->all();
+
+                            return ! empty($dudiIds)
+                                ? $query->whereIn('dudis.id', $dudiIds)->orderBy('name')
+                                : $query->whereRaw('1 = 0');
+                        }
+
+                        $dudiIds = [];
+                        if ($user->isPklSupervisor()) {
+                            $dudiIds = $user->supervisedPklPlacements()
+                                ->where('status', '!=', 'Dibatalkan')
+                                ->pluck('dudi_id')
+                                ->filter()
+                                ->all();
+                        }
+
+                        if ($user->hasRole('Wali Kelas') || $user->role?->name === 'Wali Kelas') {
+                            $classroomIds = $user->classrooms()->pluck('classrooms.id')->all();
+                            if ($user->classroom_id) {
+                                $classroomIds[] = $user->classroom_id;
+                            }
+                            if (! empty($classroomIds)) {
+                                $waliDudiIds = \App\Models\PklPlacement::query()
+                                    ->where('status', '!=', 'Dibatalkan')
+                                    ->whereHas('student', fn (Builder $sq) => $sq->whereIn('classroom_id', array_unique($classroomIds)))
+                                    ->pluck('dudi_id')
+                                    ->filter()
+                                    ->all();
+                                $dudiIds = array_merge($dudiIds, $waliDudiIds);
+                            }
+                        }
+
+                        $dudiIds = array_values(array_unique($dudiIds));
+
+                        return ! empty($dudiIds)
+                            ? $query->whereIn('dudis.id', $dudiIds)->orderBy('name')
+                            : $query->whereRaw('1 = 0');
+                    })
+                    ->visible(function () use ($isStudent): bool {
+                        if ($isStudent) {
+                            return false;
+                        }
+
+                        /** @var User|null $user */
+                        $user = Auth::user();
+                        if ($user && $user->isIndustryMentor()) {
+                            return $user->managedDudis()->count() > 1;
+                        }
+
+                        return true;
+                    }),
             ])
             ->recordActions([
                 ViewAction::make()->label('Detail'),

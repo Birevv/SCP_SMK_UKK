@@ -355,7 +355,54 @@ class PklAssessmentResource extends Resource
             ->filters([
                 SelectFilter::make('dudi_id')
                     ->label('Tempat PKL / DUDI')
-                    ->relationship('placement.dudi', 'name'),
+                    ->visible(function (): bool {
+                        /** @var User|null $user */
+                        $user = Auth::user();
+                        if (! $user) {
+                            return false;
+                        }
+
+                        if ($user->hasRole('Siswa') || $user->role?->name === 'Siswa') {
+                            return false;
+                        }
+
+                        if ($user->isIndustryMentor()) {
+                            return $user->managedDudis()->count() > 1;
+                        }
+
+                        return true;
+                    })
+                    ->relationship('placement.dudi', 'name', function (Builder $query): Builder {
+                        /** @var User|null $user */
+                        $user = Auth::user();
+                        if (! $user) {
+                            return $query->whereRaw('1 = 0');
+                        }
+
+                        $isAdmin = $user->hasAnyRole(['Super Admin', 'Waka Kurikulum'])
+                            || in_array($user->role?->name, ['Super Admin', 'Waka Kurikulum'], true);
+
+                        if ($isAdmin) {
+                            return $query->orderBy('name');
+                        }
+
+                        if ($user->isIndustryMentor()) {
+                            $dudiIds = $user->managedDudis()->pluck('id')->all();
+
+                            return ! empty($dudiIds)
+                                ? $query->whereIn('dudis.id', $dudiIds)->orderBy('name')
+                                : $query->whereRaw('1 = 0');
+                        }
+
+                        if ($user->isPklSupervisor()) {
+                            return $query->whereHas(
+                                'placements',
+                                fn (Builder $q) => $q->where('supervisor_teacher_id', $user->id)->where('status', '!=', 'Dibatalkan')
+                            )->orderBy('name');
+                        }
+
+                        return $query->whereRaw('1 = 0');
+                    }),
             ])
             ->recordActions([
                 Action::make('print_raport')
