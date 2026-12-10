@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\PklService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
 class PklMonitoringReportPrintController extends Controller
@@ -18,8 +19,8 @@ class PklMonitoringReportPrintController extends Controller
     {
         /** @var User|null $user */
         $user = Auth::user();
-        if (! $user) {
-            abort(403);
+        if (! $user || ! Gate::forUser($user)->allows('viewAny', PklMonitoringReport::class)) {
+            abort(403, 'Anda tidak memiliki akses untuk mencetak Lembar Monitoring.');
         }
 
         $dudiId = (int) $request->query('dudi_id', 0);

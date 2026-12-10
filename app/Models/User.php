@@ -104,8 +104,7 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, HasName
             return false;
         }
 
-        return in_array($this->role?->name, ['Super Admin', 'Waka Kurikulum', 'Guru', 'Wali Kelas', 'Guru BK', 'Siswa', 'Pembimbing Industri'])
-            || $this->hasAnyRole(['Super Admin', 'Waka Kurikulum', 'Guru', 'Wali Kelas', 'Guru BK', 'Siswa', 'Pembimbing Industri']);
+        return $this->role_id !== null || $this->roles()->exists();
     }
 
     public function getFilamentName(): string

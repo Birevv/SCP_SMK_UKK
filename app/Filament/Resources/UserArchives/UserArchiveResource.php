@@ -6,12 +6,14 @@ namespace App\Filament\Resources\UserArchives;
 
 use App\Filament\Resources\UserArchives\Pages\ListUserArchives;
 use App\Models\User;
+use App\Support\PermissionHelper;
 use BackedEnum;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\ForceDeleteAction;
 use Filament\Actions\ForceDeleteBulkAction;
 use Filament\Actions\RestoreAction;
 use Filament\Actions\RestoreBulkAction;
+use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables;
@@ -19,6 +21,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Auth;
 use UnitEnum;
 
 class UserArchiveResource extends Resource
@@ -41,9 +44,17 @@ class UserArchiveResource extends Resource
 
     public static function canAccess(): bool
     {
-        $user = auth()->user();
+        /** @var User|null $user */
+        $user = Filament::auth()?->user() ?? Auth::user();
+        if (! $user) {
+            return false;
+        }
 
-        return $user && ($user->hasRole('Super Admin') || $user->role?->name === 'Super Admin');
+        if (PermissionHelper::exists('view_user_archive')) {
+            return PermissionHelper::hasExplicitPermission($user, 'view_user_archive');
+        }
+
+        return $user->hasRole('Super Admin') || $user->role?->name === 'Super Admin';
     }
 
     public static function getEloquentQuery(): Builder

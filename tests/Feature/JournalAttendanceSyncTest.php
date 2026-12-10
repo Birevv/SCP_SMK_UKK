@@ -31,8 +31,8 @@ class JournalAttendanceSyncTest extends TestCase
         $academicYear = AcademicYear::create(['name' => '2025/2026', 'is_active' => true]);
         $subject = Subject::create(['name' => 'Pemrograman Web']);
 
-        $siswaRole = Role::create(['name' => 'Siswa']);
-        $waliRole = Role::create(['name' => 'Wali Kelas']);
+        $siswaRole = Role::firstOrCreate(['name' => 'Siswa', 'guard_name' => 'web']);
+        $waliRole = Role::firstOrCreate(['name' => 'Wali Kelas', 'guard_name' => 'web']);
 
         $student1 = User::factory()->create(['role_id' => $siswaRole->id]);
         $student1->classrooms()->attach($classroom->id, ['academic_year_id' => $academicYear->id]);
@@ -99,7 +99,7 @@ class JournalAttendanceSyncTest extends TestCase
         $academicYear = AcademicYear::create(['name' => '2026/2027 Ganjil', 'is_active' => true]);
         $subject = Subject::create(['name' => 'Basis Data']);
 
-        $siswaRole = Role::create(['name' => 'Siswa']);
+        $siswaRole = Role::firstOrCreate(['name' => 'Siswa', 'guard_name' => 'web']);
         $student = User::factory()->create(['role_id' => $siswaRole->id]);
         $student->classrooms()->attach($classroom->id, ['academic_year_id' => $academicYear->id]);
 
@@ -153,7 +153,7 @@ class JournalAttendanceSyncTest extends TestCase
         $room = Room::factory()->create();
         $subject = Subject::create(['name' => 'Pemrograman Berorientasi Objek']);
 
-        $siswaRole = Role::create(['name' => 'Siswa']);
+        $siswaRole = Role::firstOrCreate(['name' => 'Siswa', 'guard_name' => 'web']);
         $student1 = User::factory()->create(['role_id' => $siswaRole->id, 'full_name' => 'Budi Santoso']);
         $student1->classrooms()->attach($classroom->id, ['academic_year_id' => $academicYear->id]);
 
@@ -199,8 +199,8 @@ class JournalAttendanceSyncTest extends TestCase
 
     public function test_create_journal_page_saves_custom_attendances(): void
     {
-        $superAdminRole = Role::create(['name' => 'Super Admin', 'guard_name' => 'web']);
-        $siswaRole = Role::create(['name' => 'Siswa', 'guard_name' => 'web']);
+        $superAdminRole = Role::firstOrCreate(['name' => 'Super Admin', 'guard_name' => 'web']);
+        $siswaRole = Role::firstOrCreate(['name' => 'Siswa', 'guard_name' => 'web']);
 
         $classroom = Classroom::factory()->create();
         $academicYear = AcademicYear::create(['name' => '2026/2027 Ganjil', 'is_active' => true]);
@@ -271,8 +271,8 @@ class JournalAttendanceSyncTest extends TestCase
 
     public function test_edit_journal_displays_attendances_relation_manager_and_updates_status(): void
     {
-        $superAdminRole = Role::create(['name' => 'Super Admin', 'guard_name' => 'web']);
-        $siswaRole = Role::create(['name' => 'Siswa', 'guard_name' => 'web']);
+        $superAdminRole = Role::firstOrCreate(['name' => 'Super Admin', 'guard_name' => 'web']);
+        $siswaRole = Role::firstOrCreate(['name' => 'Siswa', 'guard_name' => 'web']);
 
         $classroom = Classroom::factory()->create();
         $academicYear = AcademicYear::create(['name' => '2026/2027 Ganjil', 'is_active' => true]);
@@ -317,8 +317,8 @@ class JournalAttendanceSyncTest extends TestCase
 
     public function test_create_journal_page_prefills_attendances_when_schedule_id_in_query_param(): void
     {
-        $superAdminRole = Role::create(['name' => 'Super Admin', 'guard_name' => 'web']);
-        $siswaRole = Role::create(['name' => 'Siswa', 'guard_name' => 'web']);
+        $superAdminRole = Role::firstOrCreate(['name' => 'Super Admin', 'guard_name' => 'web']);
+        $siswaRole = Role::firstOrCreate(['name' => 'Siswa', 'guard_name' => 'web']);
 
         $classroom = Classroom::factory()->create();
         $academicYear = AcademicYear::create(['name' => '2026/2027 Ganjil', 'is_active' => true]);

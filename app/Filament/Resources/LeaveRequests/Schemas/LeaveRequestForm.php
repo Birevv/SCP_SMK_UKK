@@ -6,6 +6,8 @@ use App\Enums\ReasonTypeEnum;
 use App\Filament\Forms\Components\RealtimePhotoCapture;
 use App\Models\LeaveRequest;
 use App\Models\SchoolSession;
+use App\Models\User;
+use App\Support\PermissionHelper;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Hidden;
@@ -233,7 +235,7 @@ class LeaveRequestForm
                             $set('rejection_note', null);
                         }
                     })
-                    ->disabled(fn () => ! (Auth::user()?->can('approve_leave_request') || Auth::user()?->hasAnyRole(['Wali Kelas', 'Guru BK', 'Super Admin']) || in_array(Auth::user()?->role?->name, ['Wali Kelas', 'Guru BK', 'Super Admin'])))
+                    ->disabled(fn (): bool => ! static::canApproveLeaveRequest())
                     ->dehydrated()
                     ->label('Status Verifikasi'),
 
@@ -245,7 +247,7 @@ class LeaveRequestForm
                     ->columnSpanFull()
                     ->visible(fn (Get $get, ?LeaveRequest $record) => $get('status') === 'Rejected' || ($record && $record->status === 'Rejected'))
                     ->required(fn (Get $get) => $get('status') === 'Rejected')
-                    ->disabled(fn () => ! (Auth::user()?->can('approve_leave_request') || Auth::user()?->hasAnyRole(['Wali Kelas', 'Guru BK', 'Super Admin']) || in_array(Auth::user()?->role?->name, ['Wali Kelas', 'Guru BK', 'Super Admin'])))
+                    ->disabled(fn (): bool => ! static::canApproveLeaveRequest())
                     ->dehydrated(fn (Get $get) => $get('status') === 'Rejected'),
 
                 Select::make('verified_by')
@@ -255,5 +257,25 @@ class LeaveRequestForm
                     ->dehydrated(false)
                     ->visible(fn (?LeaveRequest $record) => (bool) $record?->verified_by),
             ]);
+    }
+
+    protected static function canApproveLeaveRequest(): bool
+    {
+        /** @var User|null $user */
+        $user = Auth::user();
+        if (! $user) {
+            return false;
+        }
+
+        if ($user->hasRole('Super Admin') || $user->role?->name === 'Super Admin') {
+            return true;
+        }
+
+        if (PermissionHelper::exists('approve_leave_request')) {
+            return $user->can('approve_leave_request');
+        }
+
+        return $user->hasAnyRole(['Wali Kelas', 'Guru BK'])
+            || in_array($user->role?->name, ['Wali Kelas', 'Guru BK'], true);
     }
 }

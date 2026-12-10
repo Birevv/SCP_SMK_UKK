@@ -32,7 +32,7 @@ class RealtimePhotoCaptureTest extends TestCase
 
     public function test_journal_form_has_realtime_photo_file_upload(): void
     {
-        $superAdminRole = Role::create(['name' => 'Super Admin', 'guard_name' => 'web']);
+        $superAdminRole = Role::firstOrCreate(['name' => 'Super Admin', 'guard_name' => 'web']);
         $teacher = User::factory()->create(['role_id' => $superAdminRole->id]);
         $teacher->assignRole('Super Admin');
 
@@ -43,7 +43,7 @@ class RealtimePhotoCaptureTest extends TestCase
 
     public function test_teacher_can_create_journal_with_realtime_photo(): void
     {
-        $superAdminRole = Role::create(['name' => 'Super Admin', 'guard_name' => 'web']);
+        $superAdminRole = Role::firstOrCreate(['name' => 'Super Admin', 'guard_name' => 'web']);
         $teacher = User::factory()->create(['role_id' => $superAdminRole->id]);
         $teacher->assignRole('Super Admin');
 
@@ -96,7 +96,7 @@ class RealtimePhotoCaptureTest extends TestCase
 
     public function test_teacher_can_edit_journal_and_update_realtime_photo(): void
     {
-        $superAdminRole = Role::create(['name' => 'Super Admin', 'guard_name' => 'web']);
+        $superAdminRole = Role::firstOrCreate(['name' => 'Super Admin', 'guard_name' => 'web']);
         $teacher = User::factory()->create(['role_id' => $superAdminRole->id]);
         $teacher->assignRole('Super Admin');
 
@@ -164,7 +164,7 @@ class RealtimePhotoCaptureTest extends TestCase
 
     public function test_can_upload_realtime_photo_via_base64_endpoint(): void
     {
-        $superAdminRole = Role::create(['name' => 'Super Admin', 'guard_name' => 'web']);
+        $superAdminRole = Role::firstOrCreate(['name' => 'Super Admin', 'guard_name' => 'web']);
         $teacher = User::factory()->create(['role_id' => $superAdminRole->id]);
         $teacher->assignRole('Super Admin');
 
@@ -185,7 +185,7 @@ class RealtimePhotoCaptureTest extends TestCase
 
     public function test_can_upload_realtime_photo_via_file_endpoint(): void
     {
-        $superAdminRole = Role::create(['name' => 'Super Admin', 'guard_name' => 'web']);
+        $superAdminRole = Role::firstOrCreate(['name' => 'Super Admin', 'guard_name' => 'web']);
         $teacher = User::factory()->create(['role_id' => $superAdminRole->id]);
         $teacher->assignRole('Super Admin');
 

@@ -183,8 +183,7 @@ class ListAcademicYears extends ListRecords
             return false;
         }
 
-        return $user->hasRole(['Super Admin', 'Waka Kurikulum'])
-            || $user->can('Create:AcademicYear')
+        return $user->can('Create:AcademicYear')
             || $user->can('Update:AcademicYear');
     }
 

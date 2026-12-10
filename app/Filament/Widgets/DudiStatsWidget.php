@@ -9,6 +9,7 @@ use App\Models\PklJournal;
 use App\Models\PklPlacement;
 use App\Models\User;
 use App\Services\PklService;
+use App\Support\PermissionHelper;
 use Carbon\Carbon;
 use Filament\Facades\Filament;
 use Filament\Widgets\StatsOverviewWidget as BaseWidget;
@@ -24,7 +25,15 @@ class DudiStatsWidget extends BaseWidget
         /** @var User|null $user */
         $user = Auth::user() ?? Filament::auth()?->user();
 
-        return $user instanceof User && $user->isIndustryMentor();
+        if (! $user instanceof User || ! $user->isIndustryMentor()) {
+            return false;
+        }
+
+        if (PermissionHelper::exists('View:DudiStatsWidget')) {
+            return PermissionHelper::hasExplicitPermission($user, 'View:DudiStatsWidget');
+        }
+
+        return true;
     }
 
     protected function getStats(): array

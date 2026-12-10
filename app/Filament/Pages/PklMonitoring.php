@@ -10,8 +10,10 @@ use App\Models\PklJournal;
 use App\Models\PklPlacement;
 use App\Models\User;
 use App\Services\PklService;
+use App\Support\PermissionHelper;
 use BackedEnum;
 use Carbon\Carbon;
+use Filament\Facades\Filament;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Concerns\InteractsWithForms;
@@ -57,17 +59,27 @@ class PklMonitoring extends Page implements HasForms
     public static function canAccess(): bool
     {
         /** @var User|null $user */
-        $user = Auth::user();
+        $user = Filament::auth()?->user() ?? Auth::user();
         if (! $user) {
             return false;
         }
 
+        if (PermissionHelper::exists('View:PklMonitoring') && ! $user->can('View:PklMonitoring')) {
+            return false;
+        }
+
         if ($user->hasAnyRole(['Super Admin', 'Waka Kurikulum'])
-            || in_array($user->role?->name, ['Super Admin', 'Waka Kurikulum'], true)) {
+            || in_array($user->role?->name, ['Super Admin', 'Waka Kurikulum'], true)
+            || $user->isIndustryMentor()) {
             return true;
         }
 
-        return $user->isPklSupervisor() || $user->isIndustryMentor();
+        if ($user->hasAnyRole(['Guru', 'Wali Kelas', 'Guru BK'])
+            || in_array($user->role?->name, ['Guru', 'Wali Kelas', 'Guru BK'], true)) {
+            return $user->isPklSupervisor();
+        }
+
+        return PermissionHelper::exists('View:PklMonitoring') && $user->can('View:PklMonitoring');
     }
 
     public function form(Schema $schema): Schema
@@ -140,7 +152,12 @@ class PklMonitoring extends Page implements HasForms
                 : $query->whereRaw('1 = 0');
         }
 
-        return $query->where('supervisor_teacher_id', $user->id);
+        if ($user->hasAnyRole(['Guru', 'Wali Kelas', 'Guru BK'])
+            || in_array($user->role?->name, ['Guru', 'Wali Kelas', 'Guru BK'], true)) {
+            return $query->where('supervisor_teacher_id', $user->id);
+        }
+
+        return $user->can('View:PklMonitoring') ? $query : $query->whereRaw('1 = 0');
     }
 
     protected function getBasePlacements(): Collection

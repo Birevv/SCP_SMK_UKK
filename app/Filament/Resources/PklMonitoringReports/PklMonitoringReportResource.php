@@ -53,18 +53,7 @@ class PklMonitoringReportResource extends Resource
 
     public static function shouldRegisterNavigation(): bool
     {
-        /** @var User|null $user */
-        $user = Auth::user();
-        if (! $user) {
-            return false;
-        }
-
-        if ($user->hasAnyRole(['Super Admin', 'Waka Kurikulum'])
-            || in_array($user->role?->name, ['Super Admin', 'Waka Kurikulum'], true)) {
-            return true;
-        }
-
-        return $user->isPklSupervisor() || $user->isIndustryMentor();
+        return static::canViewAny();
     }
 
     /**
@@ -157,7 +146,12 @@ class PklMonitoringReportResource extends Resource
             });
         }
 
-        return $query->whereRaw('1 = 0');
+        if ($user->hasAnyRole(['Guru', 'Wali Kelas', 'Guru BK', 'Siswa'])
+            || in_array($user->role?->name, ['Guru', 'Wali Kelas', 'Guru BK', 'Siswa'], true)) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $user->can('ViewAny:PklMonitoringReport') ? $query : $query->whereRaw('1 = 0');
     }
 
     public static function form(Schema $schema): Schema

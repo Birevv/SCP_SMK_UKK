@@ -8,6 +8,7 @@ use App\Models\PklJournal;
 use App\Models\PklPlacement;
 use App\Models\User;
 use App\Services\PklService;
+use App\Support\PermissionHelper;
 use Carbon\Carbon;
 use Filament\Facades\Filament;
 use Filament\Widgets\Widget;
@@ -26,7 +27,15 @@ class DudiStudentsWidget extends Widget
         /** @var User|null $user */
         $user = Auth::user() ?? Filament::auth()?->user();
 
-        return $user instanceof User && $user->isIndustryMentor();
+        if (! $user instanceof User || ! $user->isIndustryMentor()) {
+            return false;
+        }
+
+        if (PermissionHelper::exists('View:DudiStudentsWidget')) {
+            return PermissionHelper::hasExplicitPermission($user, 'View:DudiStudentsWidget');
+        }
+
+        return true;
     }
 
     public function getViewData(): array

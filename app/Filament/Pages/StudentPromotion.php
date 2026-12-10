@@ -7,11 +7,13 @@ namespace App\Filament\Pages;
 use App\Models\AcademicYear;
 use App\Models\Classroom;
 use App\Models\User;
+use App\Support\PermissionHelper;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
+use Filament\Facades\Filament;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -52,15 +54,21 @@ class StudentPromotion extends Page implements HasForms, HasTable
     public static function canAccess(): bool
     {
         /** @var User|null $user */
-        $user = Auth::user();
+        $user = Filament::auth()?->user() ?? Auth::user();
 
         if (! $user) {
             return false;
         }
 
-        return $user->hasAnyRole(['Super Admin', 'Waka Kurikulum'])
-            || in_array($user->role?->name, ['Super Admin', 'Waka Kurikulum'])
-            || $user->can('View:StudentPromotion');
+        if ($user->hasRole('Super Admin') || $user->role?->name === 'Super Admin') {
+            return true;
+        }
+
+        if (PermissionHelper::exists('View:StudentPromotion')) {
+            return $user->can('View:StudentPromotion');
+        }
+
+        return $user->hasRole('Waka Kurikulum') || $user->role?->name === 'Waka Kurikulum';
     }
 
     protected function getHeaderActions(): array

@@ -45,18 +45,7 @@ class PklPlacementResource extends Resource
 
     public static function shouldRegisterNavigation(): bool
     {
-        /** @var User|null $user */
-        $user = Auth::user();
-        if (! $user) {
-            return false;
-        }
-
-        if ($user->hasAnyRole(['Super Admin', 'Waka Kurikulum'])
-            || in_array($user->role?->name, ['Super Admin', 'Waka Kurikulum'], true)) {
-            return true;
-        }
-
-        return $user->isIndustryMentor() || $user->isPklSupervisor();
+        return static::canViewAny();
     }
 
     public static function getEloquentQuery(): Builder
@@ -75,7 +64,9 @@ class PklPlacementResource extends Resource
         }
 
         if ($user->hasAnyRole(['Super Admin', 'Waka Kurikulum'])
-            || in_array($user->role?->name, ['Super Admin', 'Waka Kurikulum'], true)) {
+            || in_array($user->role?->name, ['Super Admin', 'Waka Kurikulum'], true)
+            || $user->can('Create:PklPlacement')
+            || $user->can('Update:PklPlacement')) {
             return $query;
         }
 
@@ -87,7 +78,16 @@ class PklPlacementResource extends Resource
                 : $query->whereRaw('1 = 0');
         }
 
-        return $query->where('supervisor_teacher_id', $user->id);
+        if ($user->hasAnyRole(['Guru', 'Wali Kelas', 'Guru BK'])
+            || in_array($user->role?->name, ['Guru', 'Wali Kelas', 'Guru BK'], true)) {
+            return $query->where('supervisor_teacher_id', $user->id);
+        }
+
+        if ($user->hasRole('Siswa') || $user->role?->name === 'Siswa') {
+            return $query->where('student_id', $user->id);
+        }
+
+        return $user->can('ViewAny:PklPlacement') ? $query : $query->whereRaw('1 = 0');
     }
 
     public static function form(Schema $schema): Schema

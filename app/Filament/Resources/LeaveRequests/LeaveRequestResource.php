@@ -21,12 +21,6 @@ class LeaveRequestResource extends Resource
 {
     public static function shouldRegisterNavigation(): bool
     {
-        /** @var User|null $user */
-        $user = Auth::user();
-        if (! $user || $user->isIndustryMentor()) {
-            return false;
-        }
-
         return static::canViewAny();
     }
 
@@ -35,10 +29,6 @@ class LeaveRequestResource extends Resource
         $query = parent::getEloquentQuery()->with(['student', 'submittedBy', 'verifiedBy']);
         /** @var User|null $user */
         $user = Auth::user();
-
-        if ($user && $user->isIndustryMentor()) {
-            return $query->whereRaw('1 = 0');
-        }
 
         if ($user && ($user->hasRole('Siswa') || $user->role?->name === 'Siswa')) {
             $query->where('student_id', $user->id);

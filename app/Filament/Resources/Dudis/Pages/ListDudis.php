@@ -22,13 +22,7 @@ class ListDudis extends ListRecords
 
     protected function canManageImport(): bool
     {
-        /** @var User|null $user */
-        $user = Auth::user();
-
-        return $user !== null && (
-            $user->hasAnyRole(['Super Admin', 'Waka Kurikulum'])
-            || in_array($user->role?->name, ['Super Admin', 'Waka Kurikulum'], true)
-        );
+        return DudiResource::canCreate();
     }
 
     protected function getHeaderActions(): array

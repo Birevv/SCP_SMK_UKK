@@ -4,6 +4,7 @@ namespace App\Filament\Widgets;
 
 use App\Models\User;
 use App\Services\PklService;
+use App\Support\PermissionHelper;
 use Filament\Facades\Filament;
 use Filament\Widgets\Widget;
 use Illuminate\Support\Facades\Auth;
@@ -25,6 +26,11 @@ class UnfilledPklJournalAlertWidget extends Widget
         }
 
         if (! ($user->hasRole('Siswa') || $user->role?->name === 'Siswa')) {
+            return false;
+        }
+
+        if (PermissionHelper::exists('View:UnfilledPklJournalAlertWidget')
+            && ! PermissionHelper::hasExplicitPermission($user, 'View:UnfilledPklJournalAlertWidget')) {
             return false;
         }
 

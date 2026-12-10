@@ -7,6 +7,7 @@ use App\Models\PklMonitoringReport;
 use App\Models\PklPlacement;
 use App\Models\User;
 use App\Services\PklService;
+use App\Support\PermissionHelper;
 use Carbon\Carbon;
 use Filament\Facades\Filament;
 use Filament\Widgets\Widget;
@@ -25,6 +26,11 @@ class UnfilledTeacherMonitoringAlertWidget extends Widget
         /** @var User|null $user */
         $user = Auth::user() ?? Filament::auth()?->user();
         if (! $user || ! $user->isPklSupervisor()) {
+            return false;
+        }
+
+        if (PermissionHelper::exists('View:UnfilledTeacherMonitoringAlertWidget')
+            && ! PermissionHelper::hasExplicitPermission($user, 'View:UnfilledTeacherMonitoringAlertWidget')) {
             return false;
         }
 

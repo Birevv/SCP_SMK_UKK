@@ -46,14 +46,7 @@ class DudiResource extends Resource
 
     public static function shouldRegisterNavigation(): bool
     {
-        /** @var User|null $user */
-        $user = Auth::user();
-        if (! $user) {
-            return false;
-        }
-
-        return $user->hasAnyRole(['Super Admin', 'Waka Kurikulum'])
-            || in_array($user->role?->name, ['Super Admin', 'Waka Kurikulum'], true);
+        return static::canViewAny();
     }
 
     public static function form(Schema $schema): Schema

@@ -43,9 +43,10 @@ if [ -f "requirements.txt" ]; then
     fi
 fi
 
-# 6. Migrasi database production
+# 6. Migrasi database production & reset cache permission Spatie/Shield
 echo "🗄️ [Deploy] Menjalankan migrasi database..."
 php artisan migrate --force
+php artisan permission:cache-reset || true
 
 # 7. Pastikan storage link tersedia
 echo "🔗 [Deploy] Menautkan storage publik..."

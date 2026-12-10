@@ -10,7 +10,7 @@ use App\Filament\Resources\PklJournals\Schemas\PklJournalForm;
 use App\Filament\Resources\PklJournals\Tables\PklJournalsTable;
 use App\Models\PklJournal;
 use App\Models\User;
-use App\Services\PklService;
+use App\Support\PermissionHelper;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -47,6 +47,11 @@ class PklJournalResource extends Resource
             return false;
         }
 
+        if (PermissionHelper::exists('validate_pkl_journal')
+            && ! PermissionHelper::hasExplicitPermission($user, 'validate_pkl_journal')) {
+            return false;
+        }
+
         $dudiIds = $user->getManagedDudiIds();
         if (empty($dudiIds)) {
             return false;
@@ -65,27 +70,7 @@ class PklJournalResource extends Resource
 
     public static function shouldRegisterNavigation(): bool
     {
-        /** @var User|null $user */
-        $user = Auth::user();
-        if (! $user) {
-            return false;
-        }
-
-        if ($user->hasAnyRole(['Super Admin', 'Waka Kurikulum', 'Wali Kelas', 'Pembimbing Industri'])
-            || in_array($user->role?->name, ['Super Admin', 'Waka Kurikulum', 'Wali Kelas', 'Pembimbing Industri'], true)) {
-            return true;
-        }
-
-        if ($user->isPklSupervisor()) {
-            return true;
-        }
-
-        if ($user->hasRole('Siswa') || $user->role?->name === 'Siswa') {
-            return app(PklService::class)->isStudentInPklWindow($user)
-                || $user->hasPklJournals();
-        }
-
-        return false;
+        return static::canViewAny();
     }
 
     public static function getEloquentQuery(): Builder
@@ -171,7 +156,15 @@ class PklJournalResource extends Resource
             });
         }
 
-        return $query->where('student_id', $user->id);
+        if ($user->hasRole('Siswa') || $user->role?->name === 'Siswa') {
+            return $query->where('student_id', $user->id);
+        }
+
+        if ($user->hasAnyRole(['Guru', 'Guru BK']) || in_array($user->role?->name, ['Guru', 'Guru BK'], true)) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $user->can('ViewAny:PklJournal') ? $query : $query->whereRaw('1 = 0');
     }
 
     public static function form(Schema $schema): Schema

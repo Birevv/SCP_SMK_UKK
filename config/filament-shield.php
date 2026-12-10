@@ -1,6 +1,8 @@
 <?php
 
 declare(strict_types=1);
+use App\Filament\Pages\Dashboard as AppDashboard;
+use App\Filament\Resources\UserArchives\UserArchiveResource;
 use BezhanSalleh\FilamentShield\Resources\Roles\RoleResource;
 use Filament\Pages\Dashboard;
 use Filament\Widgets\AccountWidget;
@@ -195,7 +197,7 @@ return [
             ],
         ],
         'exclude' => [
-            //
+            UserArchiveResource::class,
         ],
     ],
 
@@ -215,6 +217,7 @@ return [
         'prefix' => 'view',
         'exclude' => [
             Dashboard::class,
+            AppDashboard::class,
         ],
     ],
 
@@ -256,6 +259,8 @@ return [
         'lock_schedule',
         'toggle_cycle',
         'approve_leave_request',
+        'validate_pkl_journal',
+        'view_user_archive',
     ],
 
     /*

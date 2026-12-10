@@ -27,8 +27,8 @@ class UnfilledJournalAlertTest extends TestCase
         Carbon::setTestNow(Carbon::parse('2026-10-21 14:00:00'));
 
         // 1. Setup Master Data
-        $wakaRole = Role::create(['name' => 'Waka Kurikulum']);
-        $guruRole = Role::create(['name' => 'Guru']);
+        $wakaRole = Role::firstOrCreate(['name' => 'Waka Kurikulum', 'guard_name' => 'web']);
+        $guruRole = Role::firstOrCreate(['name' => 'Guru', 'guard_name' => 'web']);
 
         $waka = User::factory()->create(['role_id' => $wakaRole->id]);
         $teacher = User::factory()->create(['role_id' => $guruRole->id]);
@@ -99,7 +99,7 @@ class UnfilledJournalAlertTest extends TestCase
     public function test_alert_works_correctly_with_school_session_times(): void
     {
         // 1. Setup Master Data
-        $guruRole = Role::create(['name' => 'Guru']);
+        $guruRole = Role::firstOrCreate(['name' => 'Guru', 'guard_name' => 'web']);
         $teacher = User::factory()->create(['role_id' => $guruRole->id]);
 
         $classroom = Classroom::factory()->create();

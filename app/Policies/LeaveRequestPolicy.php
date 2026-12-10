@@ -15,37 +15,21 @@ class LeaveRequestPolicy
 
     public function viewAny(AuthUser $authUser): bool
     {
-        if ($authUser instanceof User && $authUser->isIndustryMentor()) {
-            return false;
-        }
-
         return $authUser->can('ViewAny:LeaveRequest');
     }
 
     public function view(AuthUser $authUser, LeaveRequest $leaveRequest): bool
     {
-        if ($authUser instanceof User && $authUser->isIndustryMentor()) {
-            return false;
-        }
-
         return $authUser->can('View:LeaveRequest');
     }
 
     public function create(AuthUser $authUser): bool
     {
-        if ($authUser instanceof User && $authUser->isIndustryMentor()) {
-            return false;
-        }
-
         return $authUser->can('Create:LeaveRequest');
     }
 
     public function update(AuthUser $authUser, LeaveRequest $leaveRequest): bool
     {
-        if ($authUser instanceof User && $authUser->isIndustryMentor()) {
-            return false;
-        }
-
         return $authUser->can('Update:LeaveRequest');
     }
 

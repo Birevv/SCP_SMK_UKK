@@ -106,9 +106,9 @@ class SchoolSessionTest extends TestCase
     /** @test */
     public function test_super_admin_and_waka_can_authorize_session_management()
     {
-        $superAdminRole = Role::create(['name' => 'Super Admin', 'guard_name' => 'web']);
-        $wakaRole = Role::create(['name' => 'Waka Kurikulum', 'guard_name' => 'web']);
-        $guruRole = Role::create(['name' => 'Guru', 'guard_name' => 'web']);
+        $superAdminRole = Role::firstOrCreate(['name' => 'Super Admin', 'guard_name' => 'web']);
+        $wakaRole = Role::firstOrCreate(['name' => 'Waka Kurikulum', 'guard_name' => 'web']);
+        $guruRole = Role::firstOrCreate(['name' => 'Guru', 'guard_name' => 'web']);
 
         $superAdmin = User::factory()->create(['role_id' => $superAdminRole->id]);
         $waka = User::factory()->create(['role_id' => $wakaRole->id]);
@@ -130,7 +130,7 @@ class SchoolSessionTest extends TestCase
     /** @test */
     public function test_admin_can_render_school_session_list_page()
     {
-        $superAdminRole = Role::create(['name' => 'Super Admin', 'guard_name' => 'web']);
+        $superAdminRole = Role::firstOrCreate(['name' => 'Super Admin', 'guard_name' => 'web']);
         $superAdmin = User::factory()->create(['role_id' => $superAdminRole->id]);
         $superAdmin->assignRole('Super Admin');
 

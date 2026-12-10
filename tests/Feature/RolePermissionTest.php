@@ -4,27 +4,45 @@ namespace Tests\Feature;
 
 use App\Filament\Pages\AttendanceReport;
 use App\Filament\Pages\JournalHistory;
+use App\Filament\Pages\PklMonitoring;
+use App\Filament\Pages\StudentPromotion;
 use App\Filament\Resources\AcademicYears\AcademicYearResource;
 use App\Filament\Resources\Classrooms\ClassroomResource;
+use App\Filament\Resources\Dudis\DudiResource;
 use App\Filament\Resources\Journals\JournalResource;
 use App\Filament\Resources\LeaveRequests\LeaveRequestResource;
+use App\Filament\Resources\PklAssessments\PklAssessmentResource;
+use App\Filament\Resources\PklJournals\PklJournalResource;
+use App\Filament\Resources\PklMonitoringReports\PklMonitoringReportResource;
+use App\Filament\Resources\PklPlacements\PklPlacementResource;
 use App\Filament\Resources\Rooms\RoomResource;
 use App\Filament\Resources\Schedules\ScheduleResource;
 use App\Filament\Resources\Subjects\SubjectResource;
 use App\Filament\Resources\SystemConfigurations\SystemConfigurationResource;
+use App\Filament\Resources\UserArchives\UserArchiveResource;
 use App\Filament\Resources\Users\UserResource;
+use App\Filament\Widgets\DudiStatsWidget;
+use App\Filament\Widgets\DudiStudentsWidget;
 use App\Filament\Widgets\SystemConfigWidget;
 use App\Models\AcademicYear;
+use App\Models\Dudi;
 use App\Models\Journal;
 use App\Models\LeaveRequest;
+use App\Models\PklAssessment;
+use App\Models\PklJournal;
+use App\Models\PklMonitoringReport;
+use App\Models\PklPlacement;
 use App\Models\Role;
 use App\Models\Schedule;
 use App\Models\SystemConfiguration;
 use App\Models\User;
+use BezhanSalleh\FilamentShield\Facades\FilamentShield;
 use BezhanSalleh\FilamentShield\Resources\Roles\RoleResource;
 use Database\Seeders\ShieldSeeder;
+use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Gate;
+use Spatie\Permission\Models\Permission;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
 
@@ -456,5 +474,162 @@ class RolePermissionTest extends TestCase
 
         $this->actingAs($guru);
         $this->assertFalse(JournalHistory::canAccess());
+    }
+
+    public function test_all_shield_discovered_permissions_exist_in_database_without_duplicates_or_dashboard_phantom(): void
+    {
+        Filament::setCurrentPanel(Filament::getDefaultPanel());
+
+        $resources = FilamentShield::getResources();
+        $resourceFqcns = collect($resources)->pluck('resourceFqcn')->all();
+
+        // UserArchiveResource harus di-exclude agar kartu User tidak duplikat di UI Shield
+        $this->assertNotContains(UserArchiveResource::class, $resourceFqcns);
+
+        $shieldPermissions = [];
+        foreach ($resources as $resource) {
+            foreach (array_keys(FilamentShield::getResourcePermissionsWithLabels($resource['resourceFqcn'])) as $perm) {
+                $shieldPermissions[] = $perm;
+            }
+        }
+        foreach (FilamentShield::getPages() as $page) {
+            foreach (array_keys($page['permissions']) as $perm) {
+                $shieldPermissions[] = $perm;
+            }
+        }
+        foreach (FilamentShield::getWidgets() as $widget) {
+            foreach (array_keys($widget['permissions']) as $perm) {
+                $shieldPermissions[] = $perm;
+            }
+        }
+        foreach (array_keys(FilamentShield::getCustomPermissions()) as $perm) {
+            $shieldPermissions[] = $perm;
+        }
+
+        $shieldPermissions = array_values(array_unique($shieldPermissions));
+        $dbPermissions = Permission::where('guard_name', 'web')->pluck('name')->all();
+
+        $this->assertNotContains('View:Dashboard', $shieldPermissions);
+        $this->assertEmpty(array_diff($shieldPermissions, $dbPermissions));
+        $this->assertEmpty(array_diff($dbPermissions, $shieldPermissions));
+    }
+
+    public function test_pembimbing_industri_role_has_real_shield_permissions_and_respects_revocation(): void
+    {
+        $mentorRole = Role::where('name', 'Pembimbing Industri')->where('guard_name', 'web')->firstOrFail();
+
+        // Tidak boleh lagi 0 permission di tabel Roles dashboard Super Admin
+        $this->assertGreaterThan(0, $mentorRole->permissions()->count());
+        $this->assertTrue($mentorRole->hasPermissionTo('ViewAny:PklJournal'));
+        $this->assertTrue($mentorRole->hasPermissionTo('ViewAny:PklPlacement'));
+        $this->assertTrue($mentorRole->hasPermissionTo('Create:PklAssessment'));
+        $this->assertTrue($mentorRole->hasPermissionTo('View:PklMonitoring'));
+        $this->assertTrue($mentorRole->hasPermissionTo('View:DudiStatsWidget'));
+        $this->assertTrue($mentorRole->hasPermissionTo('View:DudiStudentsWidget'));
+        $this->assertTrue($mentorRole->hasPermissionTo('validate_pkl_journal'));
+
+        $mentor = User::factory()->create(['role_id' => $mentorRole->id, 'status' => 'Aktif']);
+        $mentor->assignRole('Pembimbing Industri');
+        $dudi = Dudi::create([
+            'name' => 'PT Uji Shield DUDI',
+            'industry_mentor_user_id' => $mentor->id,
+        ]);
+        $student = User::factory()->create(['status' => 'Aktif']);
+        $journal = PklJournal::create([
+            'student_id' => $student->id,
+            'dudi_id' => $dudi->id,
+            'date' => now()->toDateString(),
+            'status' => 'Hadir',
+            'workplace_name' => $dudi->name,
+            'activity_description' => 'Testing permission',
+        ]);
+
+        $this->actingAs($mentor);
+        $this->assertTrue(PklJournalResource::shouldRegisterNavigation());
+        $this->assertTrue(PklMonitoring::canAccess());
+        $this->assertTrue(DudiStatsWidget::canView());
+        $this->assertTrue(DudiStudentsWidget::canView());
+        $this->assertTrue(PklJournalResource::canUserValidateRecord($mentor, $journal));
+
+        // Cabut permission melalui Shield: akses harus langsung hilang (tidak lagi hardcode)
+        $mentorRole->revokePermissionTo([
+            'ViewAny:PklJournal',
+            'View:PklMonitoring',
+            'View:DudiStatsWidget',
+            'View:DudiStudentsWidget',
+            'validate_pkl_journal',
+        ]);
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+        $mentor->unsetRelation('roles')->unsetRelation('permissions');
+
+        $this->assertFalse(PklJournalResource::shouldRegisterNavigation());
+        $this->assertFalse(Gate::forUser($mentor)->allows('viewAny', PklJournal::class));
+        $this->assertFalse(PklMonitoring::canAccess());
+        $this->assertFalse(DudiStatsWidget::canView());
+        $this->assertFalse(DudiStudentsWidget::canView());
+        $this->assertFalse(PklJournalResource::canUserValidateRecord($mentor, $journal));
+    }
+
+    public function test_waka_pkl_academic_year_and_student_promotion_respect_shield_revocation(): void
+    {
+        $wakaRole = Role::where('name', 'Waka Kurikulum')->where('guard_name', 'web')->firstOrFail();
+        $waka = User::factory()->create(['role_id' => $wakaRole->id, 'status' => 'Aktif']);
+        $waka->assignRole('Waka Kurikulum');
+
+        $this->actingAs($waka);
+
+        // Waka tidak lagi bypass AcademicYear::canCreate() secara hardcode
+        $this->assertFalse(AcademicYearResource::canCreate());
+
+        // Secara default Waka memiliki akses Dudi dan StudentPromotion melalui Shield
+        $this->assertTrue(DudiResource::shouldRegisterNavigation());
+        $this->assertTrue(StudentPromotion::canAccess());
+
+        // Cabut permission di Shield -> akses langsung dicabut
+        $wakaRole->revokePermissionTo(['ViewAny:Dudi', 'View:StudentPromotion']);
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+        $waka->unsetRelation('roles')->unsetRelation('permissions');
+
+        $this->assertFalse(DudiResource::shouldRegisterNavigation());
+        $this->assertFalse(Gate::forUser($waka)->allows('viewAny', Dudi::class));
+        $this->assertFalse(StudentPromotion::canAccess());
+    }
+
+    public function test_custom_role_created_in_shield_can_access_panel_and_granted_pkl_modules(): void
+    {
+        $customRole = Role::create(['name' => 'Koordinator PKL', 'guard_name' => 'web']);
+        $coordinator = User::factory()->create(['role_id' => $customRole->id, 'status' => 'Aktif']);
+        $coordinator->assignRole('Koordinator PKL');
+
+        // Role baru dari Shield tetap bisa login ke panel jika akun Aktif
+        $this->assertTrue($coordinator->canAccessPanel(Filament::getDefaultPanel()));
+
+        // Sebelum diberi permission -> semua modul PKL tertutup
+        $this->actingAs($coordinator);
+        $this->assertFalse(DudiResource::shouldRegisterNavigation());
+        $this->assertFalse(PklPlacementResource::shouldRegisterNavigation());
+        $this->assertFalse(PklMonitoring::canAccess());
+        $this->assertFalse(PklAssessmentResource::shouldRegisterNavigation());
+        $this->assertFalse(PklMonitoringReportResource::shouldRegisterNavigation());
+        $this->assertFalse(UserArchiveResource::canAccess());
+
+        // Berikan permission via Shield -> langsung mendapat akses
+        $customRole->givePermissionTo([
+            'ViewAny:Dudi',
+            'ViewAny:PklPlacement',
+            'View:PklMonitoring',
+            'ViewAny:PklAssessment',
+            'ViewAny:PklMonitoringReport',
+            'view_user_archive',
+        ]);
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+        $coordinator->unsetRelation('roles')->unsetRelation('permissions');
+
+        $this->assertTrue(DudiResource::shouldRegisterNavigation());
+        $this->assertTrue(PklPlacementResource::shouldRegisterNavigation());
+        $this->assertTrue(PklMonitoring::canAccess());
+        $this->assertTrue(PklAssessmentResource::shouldRegisterNavigation());
+        $this->assertTrue(PklMonitoringReportResource::shouldRegisterNavigation());
+        $this->assertTrue(UserArchiveResource::canAccess());
     }
 }

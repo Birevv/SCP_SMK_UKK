@@ -80,8 +80,7 @@ class AcademicYearsTable
             return false;
         }
 
-        return $user->hasRole(['Super Admin', 'Waka Kurikulum'])
-            || $user->can('Update:AcademicYear');
+        return $user->can('Update:AcademicYear');
     }
 
     protected static function canDelete(): bool
@@ -93,7 +92,6 @@ class AcademicYearsTable
             return false;
         }
 
-        return $user->hasRole(['Super Admin', 'Waka Kurikulum'])
-            || $user->can('Delete:AcademicYear');
+        return $user->can('Delete:AcademicYear');
     }
 }

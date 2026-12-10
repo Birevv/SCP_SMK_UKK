@@ -5,6 +5,7 @@ namespace App\Filament\Resources\PklJournals\Tables;
 use App\Filament\Resources\PklJournals\PklJournalResource;
 use App\Models\PklJournal;
 use App\Models\User;
+use App\Support\PermissionHelper;
 use Carbon\Carbon;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
@@ -390,8 +391,15 @@ class PklJournalsTable
                         ->visible(function (): bool {
                             /** @var User|null $user */
                             $user = Auth::user();
+                            if (! $user || ! $user->isIndustryMentor()) {
+                                return false;
+                            }
 
-                            return $user !== null && $user->isIndustryMentor();
+                            if (PermissionHelper::exists('validate_pkl_journal')) {
+                                return PermissionHelper::hasExplicitPermission($user, 'validate_pkl_journal');
+                            }
+
+                            return true;
                         })
                         ->requiresConfirmation()
                         ->modalHeading('Setujui Jurnal Siswa PKL Terpilih')
