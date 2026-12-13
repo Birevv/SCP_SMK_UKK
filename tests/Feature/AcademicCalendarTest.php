@@ -12,6 +12,7 @@ use App\Models\Role;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Saade\FilamentFullCalendar\Data\FetchInfo;
 use Spatie\Permission\Models\Permission;
@@ -337,5 +338,72 @@ class AcademicCalendarTest extends TestCase
 
         $responseEdit = $this->get(AcademicYearResource::getUrl('edit', ['record' => $academicYear]));
         $responseEdit->assertForbidden();
+    }
+
+    public function test_edit_and_delete_event_actions_do_not_execute_duplicate_academic_event_queries(): void
+    {
+        $role = Role::where('name', 'Super Admin')->firstOrFail();
+        $user = User::factory()->create(['role_id' => $role->id]);
+        $user->assignRole('Super Admin');
+        $this->actingAs($user);
+
+        $academicYear = AcademicYear::create([
+            'name' => '2026/2027 - Genap',
+            'is_active' => true,
+            'start_date' => '2027-01-01',
+            'end_date' => '2027-06-30',
+        ]);
+
+        $event = AcademicEvent::create([
+            'academic_year_id' => $academicYear->id,
+            'title' => 'Agenda Uji Duplikasi Query',
+            'category' => AcademicEventCategory::KEGIATAN_SISWA,
+            'start_date' => '2027-01-12',
+            'end_date' => '2027-01-12',
+            'is_all_day' => true,
+        ]);
+
+        $page = Livewire::test(ListAcademicYears::class)
+            ->set('selectedYearId', $academicYear->id)
+            ->set('currentMonth', 1)
+            ->set('currentYear', 2027);
+
+        // 1. Mounting editEvent modal tidak boleh mengeksekusi query AcademicEvent::find($id) berulang kali
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+
+        $page->call('openEditEventModal', $event->id);
+
+        $queries = collect(DB::getQueryLog())
+            ->pluck('query')
+            ->filter(fn (string $sql): bool => str_contains($sql, 'academic_events') && str_contains($sql, '"id" = ?') || (str_contains($sql, 'academic_events') && str_contains($sql, '`id` = ?')));
+
+        DB::disableQueryLog();
+
+        $this->assertLessThanOrEqual(
+            1,
+            $queries->count(),
+            'Query lookup AcademicEvent by ID saat mount editEvent tidak boleh duplikat (ditemukan: '.$queries->count().').'
+        );
+
+        // 2. Rendering list view dengan banyak agenda tidak boleh menimbulkan N+1 lookup per tombol edit/delete
+        $page->set('viewMode', 'list');
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+
+        $page->call('$refresh');
+
+        $listLookupQueries = collect(DB::getQueryLog())
+            ->pluck('query')
+            ->filter(fn (string $sql): bool => str_contains($sql, 'academic_events') && (str_contains($sql, '"id" = ?') || str_contains($sql, '`id` = ?')));
+
+        DB::disableQueryLog();
+
+        $this->assertSame(
+            0,
+            $listLookupQueries->count(),
+            'List view tidak boleh melakukan query lookup AcademicEvent by ID per baris.'
+        );
     }
 }

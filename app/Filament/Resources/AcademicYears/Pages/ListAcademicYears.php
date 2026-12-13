@@ -18,6 +18,7 @@ use Filament\Forms;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\Grid;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Url;
 use Livewire\WithFileUploads;
@@ -124,6 +125,45 @@ class ListAcademicYears extends ListRecords
 
     public string $kaldikPreviewTab = 'events'; // 'events' or 'effective_weeks'
 
+    /**
+     * Per-request memoization caches to eliminate duplicate queries during Filament action & Blade evaluation.
+     *
+     * @var array<int, AcademicEvent|null>
+     */
+    protected array $resolvedEventsCache = [];
+
+    protected ?Collection $cachedAcademicYears = null;
+
+    protected ?Collection $cachedMonthEvents = null;
+
+    /** @var array<string, int>|null */
+    protected ?array $cachedCategoryCounts = null;
+
+    protected function resolveEventRecord(mixed $id): ?AcademicEvent
+    {
+        if (! is_numeric($id)) {
+            return null;
+        }
+
+        $eventId = (int) $id;
+        if ($eventId <= 0) {
+            return null;
+        }
+
+        if (array_key_exists($eventId, $this->resolvedEventsCache)) {
+            return $this->resolvedEventsCache[$eventId];
+        }
+
+        return $this->resolvedEventsCache[$eventId] = AcademicEvent::find($eventId);
+    }
+
+    protected function clearCalendarQueryCache(): void
+    {
+        $this->resolvedEventsCache = [];
+        $this->cachedMonthEvents = null;
+        $this->cachedCategoryCounts = null;
+    }
+
     public function mount(): void
     {
         parent::mount();
@@ -203,6 +243,7 @@ class ListAcademicYears extends ListRecords
         $date = Carbon::create($this->currentYear, $this->currentMonth, 1)->subMonth();
         $this->currentMonth = $date->month;
         $this->currentYear = $date->year;
+        $this->clearCalendarQueryCache();
     }
 
     public function nextMonth(): void
@@ -210,6 +251,7 @@ class ListAcademicYears extends ListRecords
         $date = Carbon::create($this->currentYear, $this->currentMonth, 1)->addMonth();
         $this->currentMonth = $date->month;
         $this->currentYear = $date->year;
+        $this->clearCalendarQueryCache();
     }
 
     public function goToToday(): void
@@ -217,6 +259,7 @@ class ListAcademicYears extends ListRecords
         $now = Carbon::now();
         $this->currentMonth = $now->month;
         $this->currentYear = $now->year;
+        $this->clearCalendarQueryCache();
     }
 
     public function resetToActivePeriod(): void
@@ -228,6 +271,7 @@ class ListAcademicYears extends ListRecords
         } else {
             $this->goToToday();
         }
+        $this->clearCalendarQueryCache();
     }
 
     public function toggleCategoryFilter(string $category): void
@@ -237,15 +281,38 @@ class ListAcademicYears extends ListRecords
         } else {
             $this->selectedCategories[] = $category;
         }
+        $this->clearCalendarQueryCache();
+    }
+
+    public function updatedSelectedGrade(): void
+    {
+        $this->clearCalendarQueryCache();
+    }
+
+    public function updatedSearchQuery(): void
+    {
+        $this->clearCalendarQueryCache();
+    }
+
+    public function updatedCurrentMonth(): void
+    {
+        $this->clearCalendarQueryCache();
+    }
+
+    public function updatedCurrentYear(): void
+    {
+        $this->clearCalendarQueryCache();
     }
 
     public function updatedSelectedYearId($value): void
     {
+        $this->clearCalendarQueryCache();
+
         if (is_numeric($value) && (int) $value > 0) {
             session(['kaldik_selected_year_id' => (int) $value]);
         }
 
-        $year = AcademicYear::find($value);
+        $year = $this->academicYears->firstWhere('id', (int) $value) ?? AcademicYear::find($value);
         if ($year && $year->start_date) {
             $currentDate = Carbon::create($this->currentYear, $this->currentMonth, 1);
             if ($currentDate->lt($year->start_date) || ($year->end_date && $currentDate->gt($year->end_date))) {
@@ -363,13 +430,14 @@ class ListAcademicYears extends ListRecords
             Notification::make()->success()->title('Agenda Baru Berhasil Ditambahkan')->send();
         }
 
+        $this->clearCalendarQueryCache();
         $this->closeEventModal();
     }
 
     public function editEventAction(): Action
     {
         return EditAction::make('editEvent')
-            ->record(fn (array $arguments) => AcademicEvent::find($arguments['id'] ?? null))
+            ->record(fn (array $arguments) => $this->resolveEventRecord($arguments['id'] ?? null))
             ->icon('heroicon-m-pencil-square')
             ->iconButton()
             ->color('gray')
@@ -378,7 +446,10 @@ class ListAcademicYears extends ListRecords
             ->modalHeading('Edit Agenda Akademik')
             ->modalWidth('2xl')
             ->form($this->getEventFormSchema())
-            ->successNotificationTitle('Agenda Berhasil Diperbarui');
+            ->successNotificationTitle('Agenda Berhasil Diperbarui')
+            ->after(function (): void {
+                $this->clearCalendarQueryCache();
+            });
     }
 
     public function getEventFormSchema(): array
@@ -474,7 +545,7 @@ class ListAcademicYears extends ListRecords
     public function deleteEventAction(): Action
     {
         return DeleteAction::make('deleteEvent')
-            ->record(fn (array $arguments) => AcademicEvent::find($arguments['id'] ?? $this->editingEventId))
+            ->record(fn (array $arguments) => $this->resolveEventRecord($arguments['id'] ?? $this->editingEventId))
             ->icon('heroicon-m-trash')
             ->iconButton()
             ->color('danger')
@@ -483,6 +554,7 @@ class ListAcademicYears extends ListRecords
             ->modalHeading('Konfirmasi Hapus agenda')
             ->successNotificationTitle('Agenda Berhasil Dihapus')
             ->after(function (): void {
+                $this->clearCalendarQueryCache();
                 $this->closeEventModal();
             });
     }
@@ -496,6 +568,7 @@ class ListAcademicYears extends ListRecords
         $eventId = $id ?? $this->editingEventId;
         if ($eventId) {
             AcademicEvent::where('id', $eventId)->delete();
+            $this->clearCalendarQueryCache();
             Notification::make()->success()->title('Agenda Berhasil Dihapus')->send();
             $this->closeEventModal();
         }
@@ -544,6 +617,7 @@ class ListAcademicYears extends ListRecords
         }
 
         AcademicEvent::whereIn('id', $events->pluck('id'))->delete();
+        $this->clearCalendarQueryCache();
 
         $monthName = Carbon::create($this->currentYear, $this->currentMonth, 1)->locale('id')->translatedFormat('F Y');
 
@@ -647,6 +721,7 @@ class ListAcademicYears extends ListRecords
                 ->body("Berhasil menyinkronkan {$summaryText} ({$totalSynced} total agenda) ke semester {$academicYear->name}.")
                 ->send();
 
+            $this->clearCalendarQueryCache();
             $this->closeSyncModal();
         } catch (\Throwable $e) {
             Notification::make()
@@ -800,6 +875,8 @@ class ListAcademicYears extends ListRecords
                 }
             }
 
+            $this->cachedAcademicYears = null;
+            $this->clearCalendarQueryCache();
             $this->closeImportKaldikModal();
         } catch (\Throwable $e) {
             Notification::make()
@@ -859,14 +936,27 @@ class ListAcademicYears extends ListRecords
         }, 200, $headers);
     }
 
-    public function getAcademicYearsProperty()
+    public function getAcademicYearsProperty(): Collection
     {
-        return AcademicYear::orderByDesc('is_active')->orderByDesc('created_at')->get();
+        if ($this->cachedAcademicYears !== null) {
+            return $this->cachedAcademicYears;
+        }
+
+        return $this->cachedAcademicYears = AcademicYear::orderByDesc('is_active')
+            ->orderByDesc('created_at')
+            ->get();
     }
 
     public function getSelectedYearProperty(): ?AcademicYear
     {
-        return AcademicYear::find($this->selectedYearId) ?? AcademicYear::getActive();
+        if ($this->selectedYearId !== null) {
+            $match = $this->academicYears->firstWhere('id', (int) $this->selectedYearId);
+            if ($match) {
+                return $match;
+            }
+        }
+
+        return $this->academicYears->firstWhere('is_active', true) ?? $this->academicYears->first();
     }
 
     public function getIsOutOfPeriodProperty(): bool
@@ -884,6 +974,10 @@ class ListAcademicYears extends ListRecords
 
     public function getCategoryCountsProperty(): array
     {
+        if ($this->cachedCategoryCounts !== null) {
+            return $this->cachedCategoryCounts;
+        }
+
         $startOfMonth = Carbon::create($this->currentYear, $this->currentMonth, 1)->startOfMonth();
         $endOfMonth = $startOfMonth->copy()->endOfMonth();
 
@@ -901,7 +995,7 @@ class ListAcademicYears extends ListRecords
             $counts[$cat->value] = $events->where('category', $cat)->count();
         }
 
-        return $counts;
+        return $this->cachedCategoryCounts = $counts;
     }
 
     public function getHeading(): string
@@ -970,6 +1064,10 @@ class ListAcademicYears extends ListRecords
             ->reject(fn (AcademicEvent $ev) => $pklService->isPostPklExamExemptedForGrade($ev, $this->selectedGrade))
             ->values();
 
+        foreach ($allEvents as $ev) {
+            $this->resolvedEventsCache[$ev->id] = $ev;
+        }
+
         $weeks = [];
         $today = Carbon::today();
         $currentDay = $calendarStart->copy();
@@ -1030,8 +1128,12 @@ class ListAcademicYears extends ListRecords
         return $weeks;
     }
 
-    public function getMonthEventsProperty()
+    public function getMonthEventsProperty(): Collection
     {
+        if ($this->cachedMonthEvents !== null) {
+            return $this->cachedMonthEvents;
+        }
+
         $startOfMonth = Carbon::create($this->currentYear, $this->currentMonth, 1)->startOfMonth();
         $endOfMonth = $startOfMonth->copy()->endOfMonth();
 
@@ -1048,10 +1150,16 @@ class ListAcademicYears extends ListRecords
 
         $pklService = app(PklService::class);
 
-        return $query->orderBy('start_date')
+        $events = $query->orderBy('start_date')
             ->get()
             ->reject(fn (AcademicEvent $ev) => $pklService->isPostPklExamExemptedForGrade($ev, $this->selectedGrade))
             ->values();
+
+        foreach ($events as $ev) {
+            $this->resolvedEventsCache[$ev->id] = $ev;
+        }
+
+        return $this->cachedMonthEvents = $events;
     }
 
     protected function getHeaderActions(): array
