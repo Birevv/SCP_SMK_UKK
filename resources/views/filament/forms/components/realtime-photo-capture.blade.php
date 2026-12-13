@@ -68,45 +68,136 @@
                     </div>
                 </div>
 
-                {{-- Preview Display Screen --}}
-                <div class="scp-cam-inline-viewport" style="aspect-ratio: 16 / 9; max-height: 380px;">
-                    @if($isPdf)
+                {{-- Preview Display Screen (On-Demand untuk foto tersimpan dari server) --}}
+                @if($isPdf)
+                    <div class="scp-cam-inline-viewport" style="aspect-ratio: 16 / 9; max-height: 380px;">
                         <div class="flex flex-col items-center justify-center h-full p-6 text-center bg-gray-50 dark:bg-gray-900 rounded-lg">
-                            <svg class="w-14 h-14 text-rose-500 mb-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <svg class="w-14 h-14 text-rose-500 mb-2" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
                             </svg>
                             <span class="font-semibold text-sm text-gray-800 dark:text-gray-200">Berkas Dokumen Lampiran (PDF)</span>
                             <span class="text-xs text-gray-500 dark:text-gray-400 mt-1 mb-3">{{ basename($initialState) }}</span>
-                            <a href="{{ $initialUrl }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium shadow-sm transition">
-                                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" /></svg>
+                            <a href="{{ $initialUrl }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium shadow-sm transition cursor-pointer">
+                                <svg class="w-4 h-4" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" /></svg>
                                 Buka / Unduh Dokumen PDF
                             </a>
                         </div>
-                    @else
-                        <img
-                            :src="itemUrl"
-                            @if($initialUrl) src="{{ $initialUrl }}" @endif
-                            alt="Bukti Foto Realtime"
-                            class="scp-cam-inline-video"
-                            style="object-fit: contain; background-color: #020617;"
-                        />
-                    @endif
-                </div>
+                    </div>
+                @else
+                    {{-- Kondisi foto tersimpan belum dibuka: tampilkan tombol Download / Tampilkan Foto (0 request gambar) --}}
+                    <div
+                        x-show="!isPhotoRevealed"
+                        class="rounded-xl border border-dashed border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/70 px-4 py-6 text-center"
+                    >
+                        <div class="mx-auto mb-2.5 flex h-11 w-11 items-center justify-center rounded-full bg-primary-50 dark:bg-primary-950/60 text-primary-600 dark:text-primary-400">
+                            <svg class="h-5 w-5" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z" />
+                            </svg>
+                        </div>
+                        <p class="text-sm font-semibold text-gray-800 dark:text-gray-100">Foto Bukti Tersimpan</p>
+                        <p class="text-xs text-gray-500 dark:text-gray-400 mt-1 mb-4">
+                            Klik tombol di bawah untuk mengunduh dan menampilkan foto bukti.
+                        </p>
+                        <div class="flex items-center justify-center gap-2.5 flex-wrap">
+                            <button
+                                type="button"
+                                @click="revealSavedPhoto()"
+                                class="scp-btn-cam-primary cursor-pointer min-h-[44px]"
+                            >
+                                <svg class="h-4 w-4" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+                                </svg>
+                                <span>Download &amp; Tampilkan Foto</span>
+                            </button>
+
+                            <a
+                                :href="itemUrl"
+                                download
+                                class="scp-btn-cam-secondary cursor-pointer min-h-[44px] inline-flex items-center"
+                            >
+                                <span>Simpan File</span>
+                            </a>
+                        </div>
+                    </div>
+
+                    {{-- Kondisi foto sudah diklik / baru saja dijepret dari kamera --}}
+                    <div
+                        x-show="isPhotoRevealed"
+                        x-cloak
+                        class="scp-cam-inline-viewport relative"
+                        style="aspect-ratio: 16 / 9; max-height: 380px;"
+                    >
+                        <div
+                            x-show="isPhotoLoading"
+                            class="scp-cam-loading-overlay"
+                        >
+                            <div class="scp-cam-spinner"></div>
+                            <p class="scp-cam-loading-text">Mengunduh Foto...</p>
+                        </div>
+
+                        <div
+                            x-show="photoLoadError && !isPhotoLoading"
+                            x-cloak
+                            class="flex flex-col items-center justify-center h-full p-6 text-center text-xs text-amber-300"
+                        >
+                            <p class="font-medium mb-2">Gagal memuat foto dari server.</p>
+                            <button
+                                type="button"
+                                @click="revealSavedPhoto()"
+                                class="scp-btn-cam-secondary cursor-pointer"
+                            >
+                                Coba Lagi
+                            </button>
+                        </div>
+
+                        <template x-if="isPhotoRevealed && itemUrl">
+                            <img
+                                :src="itemUrl"
+                                x-on:load="isPhotoLoading = false; photoLoadError = false"
+                                x-on:error="isPhotoLoading = false; photoLoadError = true"
+                                alt="Bukti Foto Realtime"
+                                class="scp-cam-inline-video"
+                                style="object-fit: contain; background-color: #020617;"
+                            />
+                        </template>
+                    </div>
+                @endif
 
                 {{-- Action / Info Links & Buttons --}}
                 <div class="mt-3 flex items-center justify-between gap-2 flex-wrap">
-                    @if($initialUrl && ! $isPdf)
-                        <a
-                            href="{{ $initialUrl }}"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            class="text-xs font-semibold text-primary-600 hover:text-primary-700 dark:text-primary-400 inline-flex items-center gap-1"
-                        >
-                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" />
-                            </svg>
-                            <span>Lihat Foto Ukuran Penuh</span>
-                        </a>
+                    @if(! $isPdf)
+                        <div class="flex items-center gap-3 flex-wrap" x-show="isPhotoRevealed && itemUrl" x-cloak>
+                            <a
+                                :href="itemUrl"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                class="text-xs font-semibold text-primary-600 hover:text-primary-700 dark:text-primary-400 inline-flex items-center gap-1 cursor-pointer"
+                            >
+                                <svg class="h-4 w-4" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" />
+                                </svg>
+                                <span>Lihat Foto Ukuran Penuh</span>
+                            </a>
+
+                            <a
+                                :href="itemUrl"
+                                download
+                                class="text-xs font-semibold text-gray-600 hover:text-gray-800 dark:text-gray-300 dark:hover:text-white inline-flex items-center gap-1 cursor-pointer"
+                            >
+                                <svg class="h-4 w-4" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+                                </svg>
+                                <span>Download File</span>
+                            </a>
+
+                            <button
+                                type="button"
+                                @click="hideSavedPhoto()"
+                                class="text-xs font-medium text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 cursor-pointer"
+                            >
+                                Sembunyikan
+                            </button>
+                        </div>
                     @else
                         <span></span>
                     @endif
@@ -384,6 +475,9 @@
                 isDisabled: Boolean(cfg.isDisabled),
 
                 hasItem: Boolean(cfg.initialValue),
+                isPhotoRevealed: false,
+                isPhotoLoading: false,
+                photoLoadError: false,
                 isStreaming: false,
                 isCameraLoading: false,
                 isUploading: false,
@@ -434,6 +528,19 @@
                         try { navigator.geolocation.clearWatch(this._geoWatchId); } catch (e) {}
                         this._geoWatchId = null;
                     }
+                },
+
+                revealSavedPhoto() {
+                    if (!this.itemUrl) return;
+                    this.photoLoadError = false;
+                    this.isPhotoLoading = true;
+                    this.isPhotoRevealed = true;
+                },
+
+                hideSavedPhoto() {
+                    this.isPhotoRevealed = false;
+                    this.isPhotoLoading = false;
+                    this.photoLoadError = false;
                 },
 
                 getGeoPrimaryText() {
@@ -880,6 +987,9 @@
                             this.photoValue = result.path;
                             this.itemUrl = result.url;
                             this.hasItem = true;
+                            this.isPhotoRevealed = true;
+                            this.isPhotoLoading = false;
+                            this.photoLoadError = false;
 
                             const now = new Date();
                             this.capturedTimestamp = now.toLocaleDateString('id-ID', {
@@ -907,6 +1017,9 @@
                     this.photoValue = null;
                     this.itemUrl = null;
                     this.hasItem = false;
+                    this.isPhotoRevealed = false;
+                    this.isPhotoLoading = false;
+                    this.photoLoadError = false;
                     this.capturedTimestamp = null;
                     this.capturedLocationLabel = null;
                     this.syncLivewire(null);
@@ -922,6 +1035,9 @@
                         this.photoValue = null;
                         this.itemUrl = null;
                         this.hasItem = false;
+                        this.isPhotoRevealed = false;
+                        this.isPhotoLoading = false;
+                        this.photoLoadError = false;
                         this.capturedTimestamp = null;
                         this.capturedLocationLabel = null;
                         this.syncLivewire(null);

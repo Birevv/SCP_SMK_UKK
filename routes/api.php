@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\StudentPklJournalController;
 use App\Http\Controllers\Api\Teacher\DashboardController as TeacherDashboardController;
 use App\Http\Controllers\Api\Teacher\JournalController as TeacherJournalController;
 use App\Http\Controllers\Api\Teacher\ScheduleController as TeacherScheduleController;
+use App\Http\Controllers\JournalPhotoUploadController;
 use App\Http\Middleware\EnforceSanctumIdleTimeout;
 use Illuminate\Support\Facades\Route;
 
@@ -28,6 +29,10 @@ Route::middleware([EnforceSanctumIdleTimeout::class, 'auth:sanctum'])->group(fun
     Route::get('/user', [AuthController::class, 'me']);
     Route::put('/profile', [AuthController::class, 'updateProfile']);
     Route::put('/profile/password', [AuthController::class, 'changePassword']);
+
+    // Reverse Geocoding untuk keterangan alamat lokasi pada watermark foto mobile
+    Route::get('/reverse-geocode', [JournalPhotoUploadController::class, 'reverseGeocode'])
+        ->middleware(['throttle:60,1']);
 
     // Reference Data (Untuk Dropdown Form - Semua role bisa akses)
     Route::prefix('references')->group(function () {

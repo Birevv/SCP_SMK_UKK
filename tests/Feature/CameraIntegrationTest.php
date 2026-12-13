@@ -411,5 +411,14 @@ class CameraIntegrationTest extends TestCase
             ->assertJsonPath('success', true)
             ->assertJsonPath('granularity', 'coarse')
             ->assertJsonPath('address', 'Bantul, Kabupaten Bantul, Daerah Istimewa Yogyakarta');
+
+        // Endpoint API Sanctum untuk aplikasi mobile (/api/reverse-geocode)
+        $apiResponse = $this->actingAs($this->student, 'sanctum')
+            ->getJson('/api/reverse-geocode?lat=-7.889123&lng=110.328456&accuracy=12');
+
+        $apiResponse->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('granularity', 'fine')
+            ->assertJsonPath('address', 'Jl. Parangtritis, Sabdodadi, Bantul, Kabupaten Bantul');
     }
 }

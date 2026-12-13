@@ -5,13 +5,13 @@ namespace App\Filament\Resources\Journals\Tables;
 use App\Models\Classroom;
 use App\Models\Journal;
 use Carbon\Carbon;
+use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\DatePicker;
-use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
@@ -62,9 +62,25 @@ class JournalsTable
                     ->searchable()
                     ->toggleable(),
 
-                ImageColumn::make('activity_photo')
-                    ->disk('public')
-                    ->label('Bukti Foto'),
+                TextColumn::make('activity_photo')
+                    ->label('Bukti Foto')
+                    ->badge()
+                    ->color(fn (?string $state): string => filled($state) ? 'info' : 'gray')
+                    ->icon(fn (?string $state): ?string => filled($state) ? 'heroicon-o-arrow-down-tray' : null)
+                    ->formatStateUsing(fn (?string $state): ?string => filled($state) ? 'Download Foto' : null)
+                    ->placeholder('-')
+                    ->action(
+                        Action::make('view_journal_photo')
+                            ->modalHeading(fn (Journal $record): string => 'Bukti Foto KBM - '.($record->teacher?->full_name ?? 'Guru'))
+                            ->modalWidth('2xl')
+                            ->modalSubmitAction(false)
+                            ->modalCancelActionLabel('Tutup')
+                            ->disabled(fn (Journal $record): bool => blank($record->activity_photo))
+                            ->modalContent(fn (Journal $record) => view('filament.tables.partials.on-demand-photo-modal', [
+                                'photoPath' => $record->activity_photo,
+                                'caption' => 'Bukti Foto Kegiatan Pembelajaran',
+                            ]))
+                    ),
 
                 TextColumn::make('created_at')
                     ->dateTime('d M Y H:i')

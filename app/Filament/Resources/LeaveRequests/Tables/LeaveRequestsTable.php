@@ -13,7 +13,6 @@ use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
-use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Support\Carbon;
@@ -86,12 +85,26 @@ class LeaveRequestsTable
                     ->wrap()
                     ->searchable(),
 
-                ImageColumn::make('attachment_photo')
+                TextColumn::make('attachment_photo')
                     ->label('Bukti Foto')
-                    ->disk('public')
-                    ->circular()
-                    ->defaultImageUrl(null)
-                    ->toggleable(),
+                    ->badge()
+                    ->color(fn (?string $state): string => filled($state) ? 'info' : 'gray')
+                    ->icon(fn (?string $state): ?string => filled($state) ? 'heroicon-o-arrow-down-tray' : null)
+                    ->formatStateUsing(fn (?string $state): ?string => filled($state) ? 'Download Foto' : null)
+                    ->placeholder('-')
+                    ->toggleable()
+                    ->action(
+                        Action::make('view_leave_attachment')
+                            ->modalHeading(fn (LeaveRequest $record): string => 'Lampiran Perizinan - '.($record->student?->full_name ?? 'Siswa'))
+                            ->modalWidth('2xl')
+                            ->modalSubmitAction(false)
+                            ->modalCancelActionLabel('Tutup')
+                            ->disabled(fn (LeaveRequest $record): bool => blank($record->attachment_photo))
+                            ->modalContent(fn (LeaveRequest $record) => view('filament.tables.partials.on-demand-photo-modal', [
+                                'photoPath' => $record->attachment_photo,
+                                'caption' => 'Lampiran Bukti Perizinan',
+                            ]))
+                    ),
 
                 TextColumn::make('status')
                     ->badge()

@@ -16,7 +16,6 @@ use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
-use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
@@ -105,10 +104,26 @@ class PklJournalsTable
                     ->limit(40)
                     ->wrap(),
 
-                ImageColumn::make('activity_photo')
+                TextColumn::make('activity_photo')
                     ->label('Foto')
-                    ->disk('public')
-                    ->circular(),
+                    ->badge()
+                    ->color(fn (?string $state): string => filled($state) ? 'info' : 'gray')
+                    ->icon(fn (?string $state): ?string => filled($state) ? 'heroicon-o-arrow-down-tray' : null)
+                    ->formatStateUsing(fn (?string $state): ?string => filled($state) ? 'Download Foto' : null)
+                    ->placeholder('-')
+                    ->action(
+                        Action::make('view_pkl_photo')
+                            ->modalHeading(fn (PklJournal $record): string => 'Bukti Foto PKL - '.($record->student?->full_name ?? 'Siswa'))
+                            ->modalWidth('2xl')
+                            ->modalSubmitAction(false)
+                            ->modalCancelActionLabel('Tutup')
+                            ->disabled(fn (PklJournal $record): bool => blank($record->activity_photo))
+                            ->modalContent(fn (PklJournal $record) => view('filament.tables.partials.on-demand-photo-modal', [
+                                'photoPath' => $record->activity_photo,
+                                'downloadUrl' => route('pkl-journals.download-photo', $record),
+                                'caption' => 'Bukti Foto PKL '.($record->student?->full_name ?? ''),
+                            ]))
+                    ),
 
                 TextColumn::make('submitted_at')
                     ->label('Waktu Kirim')

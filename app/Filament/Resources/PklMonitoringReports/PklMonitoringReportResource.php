@@ -24,7 +24,6 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
-use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
@@ -287,11 +286,26 @@ class PklMonitoringReportResource extends Resource
                     ->limit(48)
                     ->wrap(),
 
-                ImageColumn::make('activity_photo')
+                TextColumn::make('activity_photo')
                     ->label('Foto')
-                    ->disk('public')
-                    ->circular()
-                    ->toggleable(),
+                    ->badge()
+                    ->color(fn (?string $state): string => filled($state) ? 'info' : 'gray')
+                    ->icon(fn (?string $state): ?string => filled($state) ? 'heroicon-o-arrow-down-tray' : null)
+                    ->formatStateUsing(fn (?string $state): ?string => filled($state) ? 'Download Foto' : null)
+                    ->placeholder('-')
+                    ->toggleable()
+                    ->action(
+                        Action::make('view_monitoring_photo')
+                            ->modalHeading(fn (PklMonitoringReport $record): string => 'Foto Monitoring PKL - '.($record->dudi?->name ?? 'DUDI'))
+                            ->modalWidth('2xl')
+                            ->modalSubmitAction(false)
+                            ->modalCancelActionLabel('Tutup')
+                            ->disabled(fn (PklMonitoringReport $record): bool => blank($record->activity_photo))
+                            ->modalContent(fn (PklMonitoringReport $record) => view('filament.tables.partials.on-demand-photo-modal', [
+                                'photoPath' => $record->activity_photo,
+                                'caption' => 'Foto Monitoring PKL '.($record->dudi?->name ?? ''),
+                            ]))
+                    ),
 
                 TextColumn::make('submitted_at')
                     ->label('Waktu Kirim')

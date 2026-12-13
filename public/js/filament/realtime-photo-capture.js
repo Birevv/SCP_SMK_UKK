@@ -19,6 +19,9 @@ function scpInlineCameraComponent(cfg) {
         isDisabled: Boolean(cfg.isDisabled),
 
         hasItem: Boolean(cfg.initialValue),
+        isPhotoRevealed: false,
+        isPhotoLoading: false,
+        photoLoadError: false,
         isStreaming: false,
         isCameraLoading: false,
         isUploading: false,
@@ -69,6 +72,19 @@ function scpInlineCameraComponent(cfg) {
                 try { navigator.geolocation.clearWatch(this._geoWatchId); } catch (e) {}
                 this._geoWatchId = null;
             }
+        },
+
+        revealSavedPhoto() {
+            if (!this.itemUrl) return;
+            this.photoLoadError = false;
+            this.isPhotoLoading = true;
+            this.isPhotoRevealed = true;
+        },
+
+        hideSavedPhoto() {
+            this.isPhotoRevealed = false;
+            this.isPhotoLoading = false;
+            this.photoLoadError = false;
         },
 
         getGeoPrimaryText() {
@@ -515,6 +531,9 @@ function scpInlineCameraComponent(cfg) {
                     this.photoValue = result.path;
                     this.itemUrl = result.url;
                     this.hasItem = true;
+                    this.isPhotoRevealed = true;
+                    this.isPhotoLoading = false;
+                    this.photoLoadError = false;
 
                     const now = new Date();
                     this.capturedTimestamp = now.toLocaleDateString('id-ID', {
@@ -541,6 +560,9 @@ function scpInlineCameraComponent(cfg) {
             this.photoValue = null;
             this.itemUrl = null;
             this.hasItem = false;
+            this.isPhotoRevealed = false;
+            this.isPhotoLoading = false;
+            this.photoLoadError = false;
             this.capturedTimestamp = null;
             this.capturedLocationLabel = null;
             this.syncLivewire(null);
@@ -556,6 +578,9 @@ function scpInlineCameraComponent(cfg) {
                 this.photoValue = null;
                 this.itemUrl = null;
                 this.hasItem = false;
+                this.isPhotoRevealed = false;
+                this.isPhotoLoading = false;
+                this.photoLoadError = false;
                 this.capturedTimestamp = null;
                 this.capturedLocationLabel = null;
                 this.syncLivewire(null);

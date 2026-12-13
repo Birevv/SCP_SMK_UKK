@@ -19,7 +19,6 @@ use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
 use Filament\Pages\Page;
-use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
@@ -177,11 +176,25 @@ class JournalHistory extends Page implements HasForms, HasTable
                             .'</div>';
                     }),
 
-                ImageColumn::make('activity_photo')
+                TextColumn::make('activity_photo')
                     ->label('Foto KBM')
-                    ->disk('public')
-                    ->circular()
-                    ->defaultImageUrl(null),
+                    ->badge()
+                    ->color(fn (?string $state): string => filled($state) ? 'info' : 'gray')
+                    ->icon(fn (?string $state): ?string => filled($state) ? 'heroicon-o-arrow-down-tray' : null)
+                    ->formatStateUsing(fn (?string $state): ?string => filled($state) ? 'Download Foto' : null)
+                    ->placeholder('-')
+                    ->action(
+                        Action::make('view_history_photo')
+                            ->modalHeading(fn (Journal $record): string => 'Bukti Foto KBM - '.($record->teacher?->full_name ?? 'Guru'))
+                            ->modalWidth('2xl')
+                            ->modalSubmitAction(false)
+                            ->modalCancelActionLabel('Tutup')
+                            ->disabled(fn (Journal $record): bool => blank($record->activity_photo))
+                            ->modalContent(fn (Journal $record) => view('filament.tables.partials.on-demand-photo-modal', [
+                                'photoPath' => $record->activity_photo,
+                                'caption' => 'Bukti Foto Kegiatan Pembelajaran',
+                            ]))
+                    ),
 
                 TextColumn::make('created_at')
                     ->label('Waktu Simpan')
