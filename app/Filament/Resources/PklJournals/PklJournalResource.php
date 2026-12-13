@@ -120,39 +120,21 @@ class PklJournalResource extends Resource
             });
         }
 
-        $isWaliKelas = $user->hasRole('Wali Kelas') || $user->role?->name === 'Wali Kelas';
-        $isSupervisor = $user->isPklSupervisor();
+        if ($user->isPklSupervisor()) {
+            $summary = $user->getSupervisedPklSummary();
+            $supervisedPlacementIds = $summary['placement_ids'];
+            $supervisedStudentIds = $summary['student_ids'];
 
-        if ($isWaliKelas || $isSupervisor) {
-            $classroomIds = [];
-            if ($isWaliKelas) {
-                $classroomIds = $user->getPivotClassroomIds();
-                if ($user->classroom_id) {
-                    $classroomIds[] = $user->classroom_id;
-                }
-                $classroomIds = array_unique($classroomIds);
-            }
-
-            $supervisedStudentIds = $isSupervisor
-                ? $user->supervisedPklPlacements()
-                    ->where('status', '!=', 'Dibatalkan')
-                    ->pluck('student_id')
-                    ->unique()
-                    ->all()
-                : [];
-
-            if (empty($classroomIds) && empty($supervisedStudentIds)) {
+            if (empty($supervisedPlacementIds)) {
                 return $query->whereRaw('1 = 0');
             }
 
-            return $query->where(function (Builder $q) use ($classroomIds, $supervisedStudentIds) {
-                if (! empty($classroomIds)) {
-                    $q->whereIn('classroom_id', $classroomIds);
-                }
-                if (! empty($supervisedStudentIds)) {
-                    $method = empty($classroomIds) ? 'whereIn' : 'orWhereIn';
-                    $q->{$method}('student_id', $supervisedStudentIds);
-                }
+            return $query->where(function (Builder $q) use ($supervisedPlacementIds, $supervisedStudentIds) {
+                $q->whereIn('pkl_placement_id', $supervisedPlacementIds)
+                    ->orWhere(function (Builder $legacy) use ($supervisedStudentIds) {
+                        $legacy->whereNull('pkl_placement_id')
+                            ->whereIn('student_id', $supervisedStudentIds);
+                    });
             });
         }
 
@@ -160,7 +142,8 @@ class PklJournalResource extends Resource
             return $query->where('student_id', $user->id);
         }
 
-        if ($user->hasAnyRole(['Guru', 'Guru BK']) || in_array($user->role?->name, ['Guru', 'Guru BK'], true)) {
+        if ($user->hasAnyRole(['Guru', 'Wali Kelas', 'Guru BK'])
+            || in_array($user->role?->name, ['Guru', 'Wali Kelas', 'Guru BK'], true)) {
             return $query->whereRaw('1 = 0');
         }
 

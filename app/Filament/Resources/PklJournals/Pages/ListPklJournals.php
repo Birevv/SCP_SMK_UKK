@@ -70,45 +70,16 @@ class ListPklJournals extends ListRecords
             return $formatStudents(User::whereIn('id', $studentIds));
         }
 
-        $isWaliKelas = $user->hasRole('Wali Kelas') || $user->role?->name === 'Wali Kelas';
-        $isSupervisor = $user->isPklSupervisor();
+        if ($user->isPklSupervisor()) {
+            $supervisedStudentIds = $user->getSupervisedPklSummary()['student_ids'];
 
-        if ($isSupervisor || $isWaliKelas) {
-            $supervisedStudentIds = $isSupervisor
-                ? $user->supervisedPklPlacements()
-                    ->where('status', '!=', 'Dibatalkan')
-                    ->pluck('student_id')
-                    ->unique()
-                    ->all()
-                : [];
-
-            $classroomIds = [];
-            if ($isWaliKelas) {
-                $classroomIds = $user->getPivotClassroomIds();
-                if ($user->classroom_id) {
-                    $classroomIds[] = $user->classroom_id;
-                }
-                $classroomIds = array_values(array_unique($classroomIds));
-            }
-
-            if (empty($supervisedStudentIds) && empty($classroomIds)) {
+            if (empty($supervisedStudentIds)) {
                 return [];
             }
 
             return $formatStudents(
                 User::whereHas('role', fn (Builder $q) => $q->where('name', 'Siswa'))
-                    ->where(function (Builder $q) use ($supervisedStudentIds, $classroomIds, $onlyPklStudents): void {
-                        if (! empty($supervisedStudentIds)) {
-                            $q->whereIn('id', $supervisedStudentIds);
-                        }
-                        if (! empty($classroomIds)) {
-                            $method = empty($supervisedStudentIds) ? 'where' : 'orWhere';
-                            $q->{$method}(function (Builder $wali) use ($classroomIds, $onlyPklStudents): void {
-                                $wali->whereIn('classroom_id', $classroomIds)
-                                    ->tap($onlyPklStudents);
-                            });
-                        }
-                    })
+                    ->whereIn('id', $supervisedStudentIds)
             );
         }
 

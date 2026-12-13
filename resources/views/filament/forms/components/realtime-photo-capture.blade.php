@@ -32,6 +32,7 @@
             initialValue: @js(is_string($initialState) ? $initialState : null),
             initialUrl: @js($initialUrl),
             uploadUrl: @js(route('admin.journals.upload-realtime-photo')),
+            reverseGeocodeUrl: @js(route('admin.journals.reverse-geocode')),
             csrfToken: @js(csrf_token()),
             directory: @js($directory),
             maxSizeKb: @js($maxSizeKb),
@@ -56,12 +57,15 @@
             <div x-show="hasItem" @if(! $initialUrl) x-cloak @endif>
                 <div class="scp-cam-inline-header">
                     <div class="scp-cam-inline-title">
-                        <svg class="h-4 w-4 text-emerald-600 dark:text-emerald-400" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                        <svg class="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                         </svg>
-                        <span>{{ $captureType === 'leave_request' ? 'Lampiran Bukti Perizinan' : ($captureType === 'pkl_journal' ? 'Bukti Foto Kegiatan PKL' : 'Bukti Foto Kegiatan Pembelajaran') }}</span>
+                        <span>{{ $captureType === 'leave_request' ? 'Lampiran Bukti Perizinan' : ($captureType === 'pkl_journal' ? 'Bukti Foto Kegiatan PKL' : ($captureType === 'pkl_monitoring' ? 'Bukti Foto Monitoring PKL' : 'Bukti Foto Kegiatan Pembelajaran')) }}</span>
                     </div>
-                    <span class="text-xs text-gray-500 dark:text-gray-400 font-mono" x-show="capturedTimestamp" x-text="capturedTimestamp"></span>
+                    <div class="flex flex-col items-end gap-0.5 text-right">
+                        <span class="text-xs text-gray-600 dark:text-gray-300 font-mono" x-show="capturedTimestamp" x-text="capturedTimestamp"></span>
+                        <span class="text-[11px] text-gray-500 dark:text-gray-400 font-mono" x-show="capturedLocationLabel" x-text="capturedLocationLabel"></span>
+                    </div>
                 </div>
 
                 {{-- Preview Display Screen --}}
@@ -107,6 +111,7 @@
                         <span></span>
                     @endif
 
+                    @if(! $isDisabled)
                     <div class="scp-cam-inline-controls" x-show="!isDisabled">
                         <button
                             type="button"
@@ -130,6 +135,7 @@
                             <span>Hapus</span>
                         </button>
                     </div>
+                    @endif
                 </div>
             </div>
 
@@ -149,7 +155,7 @@
                             <path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z" />
                             <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0zM18.75 10.5h.008v.008h-.008V10.5z" />
                         </svg>
-                        <span x-text="captureType === 'leave_request' ? 'Foto Surat Izin / Sakit (Realtime)' : (captureType === 'pkl_journal' ? 'Bukti Foto Kegiatan PKL (Realtime)' : 'Bukti Foto Kegiatan Pembelajaran (Realtime)')"></span>
+                        <span x-text="captureType === 'leave_request' ? 'Foto Surat Izin / Sakit (Realtime)' : (captureType === 'pkl_journal' ? 'Bukti Foto Kegiatan PKL (Realtime)' : (captureType === 'pkl_monitoring' ? 'Bukti Foto Monitoring PKL (Realtime)' : 'Bukti Foto Kegiatan Pembelajaran (Realtime)'))"></span>
                     </div>
 
                     {{-- Info mode kamera saat streaming --}}
@@ -160,6 +166,43 @@
                         </span>
                     </div>
                 </div>
+
+                {{-- Status Geolocation GPS untuk Watermark Foto --}}
+                @if($enableWatermark)
+                <div
+                    x-show="enableWatermark"
+                    class="mb-2.5 flex items-center justify-between gap-2 flex-wrap rounded-lg border px-3 py-2 text-xs"
+                    :class="geoStatus === 'ready'
+                        ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/70 text-emerald-900 dark:text-emerald-200'
+                        : (geoStatus === 'denied' || geoStatus === 'unavailable'
+                            ? 'bg-amber-50/80 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800/70 text-amber-900 dark:text-amber-200'
+                            : 'bg-gray-50 dark:bg-gray-900/60 border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300')"
+                >
+                    <div class="flex items-start gap-2 min-w-0 flex-1">
+                        <svg class="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z" />
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z" />
+                        </svg>
+                        <div class="min-w-0 flex-1 leading-snug">
+                            <div class="font-medium text-xs break-words" x-text="getGeoPrimaryText()"></div>
+                            <div
+                                x-show="getGeoSecondaryText()"
+                                class="font-mono text-[11px] opacity-80 truncate mt-0.5"
+                                x-text="getGeoSecondaryText()"
+                            ></div>
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        @click="fetchGeolocation(true)"
+                        :disabled="geoStatus === 'loading'"
+                        class="cursor-pointer shrink-0 rounded-md px-2 py-1 text-[11px] font-semibold border border-current/20 hover:bg-black/5 dark:hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500 disabled:cursor-not-allowed disabled:opacity-60"
+                        aria-label="Perbarui lokasi GPS"
+                    >
+                        <span x-text="geoStatus === 'loading' ? 'Mencari...' : 'Perbarui GPS'"></span>
+                    </button>
+                </div>
+                @endif
 
                 {{-- Alert Error jika izin kamera ditolak / tidak tersedia --}}
                 <template x-if="cameraError">
@@ -226,7 +269,7 @@
                     >
                         <div class="scp-cam-spinner scp-cam-spinner-success"></div>
                         <p class="scp-cam-loading-text">Menyimpan Foto Realtime...</p>
-                        <p class="scp-cam-loading-subtext">Menerapkan watermark & verifikasi tanggal</p>
+                        <p class="scp-cam-loading-subtext">Menerapkan watermark waktu & lokasi GPS</p>
                     </div>
                 </div>
 
@@ -331,6 +374,7 @@
                 photoValue: cfg.initialValue,
                 itemUrl: cfg.initialUrl,
                 uploadUrl: cfg.uploadUrl,
+                reverseGeocodeUrl: cfg.reverseGeocodeUrl,
                 csrfToken: cfg.csrfToken,
                 directory: cfg.directory,
                 maxSizeKb: cfg.maxSizeKb,
@@ -345,6 +389,17 @@
                 isUploading: false,
                 cameraError: null,
                 capturedTimestamp: null,
+                capturedLocationLabel: null,
+
+                geoStatus: 'idle',
+                geoLat: null,
+                geoLng: null,
+                geoAccuracy: null,
+                geoAddress: null,
+                geoAddressLoading: false,
+                geoError: null,
+                _geoWatchId: null,
+                _geoPromise: null,
 
                 mediaStream: null,
                 currentFacingMode: cfg.defaultFacingMode || 'environment',
@@ -352,16 +407,194 @@
                 selectedDeviceId: null,
 
                 initComponent() {
-                    window.addEventListener('beforeunload', () => this.stopCameraStream());
-                    window.addEventListener('pagehide', () => this.stopCameraStream());
+                    window.addEventListener('beforeunload', () => {
+                        this.stopCameraStream();
+                        this.stopGeoWatch();
+                    });
+                    window.addEventListener('pagehide', () => {
+                        this.stopCameraStream();
+                        this.stopGeoWatch();
+                    });
 
-                    // Auto-start camera jika belum ada foto dan form dapat diedit
+                    // Auto-start camera & GPS jika belum ada foto dan form dapat diedit
                     if (!this.hasItem && !this.isDisabled) {
                         this.$nextTick(() => {
+                            if (this.enableWatermark) {
+                                this.fetchGeolocation(false);
+                            }
                             this.loadAvailableDevices().then(() => {
                                 this.startStream();
                             });
                         });
+                    }
+                },
+
+                stopGeoWatch() {
+                    if (this._geoWatchId !== null && navigator.geolocation) {
+                        try { navigator.geolocation.clearWatch(this._geoWatchId); } catch (e) {}
+                        this._geoWatchId = null;
+                    }
+                },
+
+                getGeoPrimaryText() {
+                    if (this.geoStatus === 'loading') {
+                        return 'Mengambil lokasi GPS...';
+                    }
+                    if (this.geoStatus === 'ready' && this.geoLat !== null && this.geoLng !== null) {
+                        if (this.geoAddress) {
+                            return `Lokasi: ${this.geoAddress}`;
+                        }
+                        if (this.geoAddressLoading) {
+                            return 'Mencari keterangan alamat lokasi...';
+                        }
+                        return 'Koordinat GPS terdeteksi';
+                    }
+                    if (this.geoStatus === 'denied') {
+                        return this.geoError || 'Izin lokasi ditolak. Aktifkan izin lokasi di browser agar keterangan lokasi tercatat.';
+                    }
+                    if (this.geoStatus === 'unavailable') {
+                        return this.geoError || 'Lokasi GPS belum tersedia pada perangkat ini.';
+                    }
+                    return 'Menunggu koordinat GPS...';
+                },
+
+                getGeoSecondaryText() {
+                    if (this.geoStatus === 'ready' && this.geoLat !== null && this.geoLng !== null) {
+                        return this.formatWatermarkLocation();
+                    }
+                    return null;
+                },
+
+                formatWatermarkLocation() {
+                    if (this.geoLat === null || this.geoLng === null) {
+                        return null;
+                    }
+                    const coords = `${this.geoLat.toFixed(6)}, ${this.geoLng.toFixed(6)}`;
+                    const acc = this.geoAccuracy ? ` (±${Math.round(this.geoAccuracy)}m)` : '';
+                    return `Koordinat: ${coords}${acc}`;
+                },
+
+                fetchGeolocation(forceRefresh = false) {
+                    if (!navigator.geolocation) {
+                        this.geoStatus = 'unavailable';
+                        this.geoError = 'Browser ini tidak mendukung fitur Geolocation.';
+                        return Promise.resolve(false);
+                    }
+
+                    if (!forceRefresh && this.geoStatus === 'ready' && this.geoLat !== null && this.geoLng !== null) {
+                        return Promise.resolve(true);
+                    }
+
+                    if (!forceRefresh && this.geoStatus === 'loading' && this._geoPromise) {
+                        return this._geoPromise;
+                    }
+
+                    this.stopGeoWatch();
+                    this.geoStatus = 'loading';
+                    this.geoError = null;
+                    if (forceRefresh) {
+                        this.geoAddress = null;
+                    }
+
+                    this._geoPromise = new Promise((resolve) => {
+                        let bestPos = null;
+                        let finished = false;
+
+                        const finalize = () => {
+                            if (finished) return;
+                            finished = true;
+                            this.stopGeoWatch();
+                            this._geoPromise = null;
+                            if (bestPos) {
+                                this.geoLat = Number(bestPos.coords.latitude);
+                                this.geoLng = Number(bestPos.coords.longitude);
+                                this.geoAccuracy = bestPos.coords.accuracy ? Number(bestPos.coords.accuracy) : null;
+                                this.geoStatus = 'ready';
+                                this.geoError = null;
+                                this.resolveReverseGeocode(this.geoLat, this.geoLng, this.geoAccuracy);
+                                resolve(true);
+                            } else {
+                                this.geoStatus = 'unavailable';
+                                this.geoError = 'Waktu pencarian GPS habis. Klik Perbarui GPS untuk mencoba lagi.';
+                                resolve(false);
+                            }
+                        };
+
+                        const maxSampleMs = forceRefresh ? 5000 : 3500;
+                        const timer = setTimeout(finalize, maxSampleMs);
+
+                        this._geoWatchId = navigator.geolocation.watchPosition(
+                            (position) => {
+                                const acc = position.coords.accuracy ? Number(position.coords.accuracy) : Infinity;
+                                const bestAcc = bestPos && bestPos.coords.accuracy ? Number(bestPos.coords.accuracy) : Infinity;
+                                if (!bestPos || acc < bestAcc) {
+                                    bestPos = position;
+                                }
+                                if (acc <= 25) {
+                                    clearTimeout(timer);
+                                    finalize();
+                                }
+                            },
+                            (err) => {
+                                clearTimeout(timer);
+                                this.stopGeoWatch();
+                                if (bestPos) {
+                                    finalize();
+                                    return;
+                                }
+                                finished = true;
+                                this._geoPromise = null;
+                                if (err && err.code === 1) {
+                                    this.geoStatus = 'denied';
+                                    this.geoError = 'Izin lokasi ditolak. Foto tetap dapat diambil tanpa koordinat GPS.';
+                                } else if (err && err.code === 3) {
+                                    this.geoStatus = 'unavailable';
+                                    this.geoError = 'Waktu pencarian GPS habis. Klik Perbarui GPS untuk mencoba lagi.';
+                                } else {
+                                    this.geoStatus = 'unavailable';
+                                    this.geoError = 'Lokasi GPS tidak tersedia saat ini.';
+                                }
+                                resolve(false);
+                            },
+                            {
+                                enableHighAccuracy: true,
+                                timeout: forceRefresh ? 10000 : 6000,
+                                maximumAge: 0,
+                            }
+                        );
+                    });
+
+                    return this._geoPromise;
+                },
+
+                async resolveReverseGeocode(lat, lng, accuracy = null) {
+                    if (!this.reverseGeocodeUrl) return null;
+                    this.geoAddressLoading = true;
+                    try {
+                        const controller = new AbortController();
+                        const timer = setTimeout(() => controller.abort(), 4500);
+                        const sep = this.reverseGeocodeUrl.includes('?') ? '&' : '?';
+                        const accParam = accuracy !== null && !Number.isNaN(Number(accuracy))
+                            ? `&accuracy=${encodeURIComponent(Number(accuracy))}`
+                            : '';
+                        const url = `${this.reverseGeocodeUrl}${sep}lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}${accParam}`;
+                        const resp = await fetch(url, {
+                            headers: { 'Accept': 'application/json' },
+                            signal: controller.signal,
+                        });
+                        clearTimeout(timer);
+                        if (!resp.ok) return null;
+                        const data = await resp.json();
+                        if (data && data.address) {
+                            this.geoAddress = data.address;
+                            return this.geoAddress;
+                        }
+                        return null;
+                    } catch (e) {
+                        // Offline atau dibatasi jaringan: tetap gunakan koordinat GPS
+                        return null;
+                    } finally {
+                        this.geoAddressLoading = false;
                     }
                 },
 
@@ -500,6 +733,20 @@
                         return;
                     }
 
+                    if (this.enableWatermark && this.geoLat === null && this.geoStatus !== 'denied') {
+                        await Promise.race([
+                            this.fetchGeolocation(false),
+                            new Promise((resolve) => setTimeout(resolve, 2500)),
+                        ]);
+                    }
+
+                    if (this.enableWatermark && this.geoLat !== null && !this.geoAddress) {
+                        await Promise.race([
+                            this.resolveReverseGeocode(this.geoLat, this.geoLng, this.geoAccuracy),
+                            new Promise((resolve) => setTimeout(resolve, 2500)),
+                        ]);
+                    }
+
                     canvas.width = video.videoWidth;
                     canvas.height = video.videoHeight;
                     const ctx = canvas.getContext('2d');
@@ -525,34 +772,92 @@
                     await this.uploadCapturedPhoto(dataUrl);
                 },
 
+                wrapCanvasText(ctx, text, maxWidth, maxLines = 2) {
+                    const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+                    if (words.length === 0) return [];
+
+                    const lines = [];
+                    let current = words[0];
+
+                    for (let i = 1; i < words.length; i++) {
+                        const test = `${current} ${words[i]}`;
+                        if (ctx.measureText(test).width <= maxWidth || lines.length >= maxLines - 1) {
+                            current = test;
+                        } else {
+                            lines.push(current);
+                            current = words[i];
+                        }
+                    }
+
+                    if (current) {
+                        lines.push(current);
+                    }
+
+                    return lines.slice(0, maxLines);
+                },
+
                 applyWatermark(ctx, width, height) {
-                    const barHeight = Math.max(34, Math.round(height * 0.08));
+                    const now = new Date();
+                    const dateStr = now.toLocaleDateString('id-ID', {
+                        day: '2-digit', month: 'short', year: 'numeric'
+                    }) + ' ' + now.toLocaleTimeString('id-ID', {
+                        hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
+                    }) + ' WIB';
+
+                    const baseFont = Math.max(12, Math.round(height * 0.024));
+                    const subFont = Math.max(10, Math.round(baseFont * 0.84));
+                    const lineHeight = Math.round(baseFont * 1.32);
+                    const padY = Math.max(10, Math.round(baseFont * 0.7));
+                    const padX = Math.max(14, Math.round(width * 0.018));
+                    const maxTextWidth = Math.max(120, width - (padX * 2));
+
+                    const coordsLine = this.formatWatermarkLocation() || 'GPS: Lokasi tidak tersedia';
+                    ctx.font = '500 ' + subFont + 'px sans-serif';
+                    const addressLines = this.geoAddress
+                        ? this.wrapCanvasText(ctx, `Lokasi: ${this.geoAddress}`, maxTextWidth, 2)
+                        : [];
+
+                    const lineCount = 3 + addressLines.length;
+                    const barHeight = (padY * 2) + (lineHeight * lineCount);
                     const y = height - barHeight;
 
-                    ctx.fillStyle = 'rgba(15, 23, 42, 0.75)';
+                    ctx.fillStyle = 'rgba(15, 23, 42, 0.84)';
                     ctx.fillRect(0, y, width, barHeight);
 
                     ctx.fillStyle = '#10b981';
                     ctx.fillRect(0, y, width, 3);
 
-                    const now = new Date();
-                    const dateStr = now.toLocaleDateString('id-ID', {
-                        day: '2-digit', month: 'short', year: 'numeric'
-                    }) + ' ' + now.toLocaleTimeString('id-ID');
+                    let cursorY = y + padY + baseFont;
 
-                    const fontSize = Math.max(12, Math.round(barHeight * 0.32));
-                    ctx.font = 'bold ' + fontSize + 'px sans-serif';
+                    ctx.font = 'bold ' + baseFont + 'px sans-serif';
                     ctx.fillStyle = '#ffffff';
-                    ctx.fillText('SCP SMK - BUKTI REALTIME', 14, y + (barHeight * 0.45));
+                    ctx.fillText('SCP SMK - BUKTI REALTIME', padX, cursorY, maxTextWidth);
 
-                    ctx.font = '500 ' + Math.max(10, Math.round(fontSize * 0.85)) + 'px monospace';
+                    cursorY += lineHeight;
+                    ctx.font = '600 ' + subFont + 'px monospace';
                     ctx.fillStyle = '#34d399';
-                    ctx.fillText(dateStr, 14, y + (barHeight * 0.82));
+                    ctx.fillText(dateStr, padX, cursorY, maxTextWidth);
+
+                    for (const addrLine of addressLines) {
+                        cursorY += lineHeight;
+                        ctx.font = '500 ' + subFont + 'px sans-serif';
+                        ctx.fillStyle = '#f8fafc';
+                        ctx.fillText(addrLine, padX, cursorY, maxTextWidth);
+                    }
+
+                    cursorY += lineHeight;
+                    ctx.font = '500 ' + subFont + 'px monospace';
+                    ctx.fillStyle = this.geoLat !== null ? '#cbd5e1' : '#fcd34d';
+                    ctx.fillText(coordsLine, padX, cursorY, maxTextWidth);
                 },
 
                 async uploadCapturedPhoto(dataUrl) {
                     this.isUploading = true;
                     try {
+                        const locationLabel = this.geoAddress
+                            ? `${this.formatWatermarkLocation() || ''} | ${this.geoAddress}`.replace(/^\s*\|\s*/, '')
+                            : this.formatWatermarkLocation();
+
                         const response = await fetch(this.uploadUrl, {
                             method: 'POST',
                             headers: {
@@ -563,6 +868,10 @@
                             body: JSON.stringify({
                                 photo_base64: dataUrl,
                                 folder: this.directory,
+                                latitude: this.geoLat,
+                                longitude: this.geoLng,
+                                accuracy: this.geoAccuracy,
+                                location_label: locationLabel,
                             })
                         });
 
@@ -576,6 +885,7 @@
                             this.capturedTimestamp = now.toLocaleDateString('id-ID', {
                                 day: '2-digit', month: 'short', year: 'numeric'
                             }) + ' ' + now.toLocaleTimeString('id-ID');
+                            this.capturedLocationLabel = locationLabel;
 
                             this.syncLivewire(result.path);
                         } else {
@@ -593,21 +903,31 @@
                 },
 
                 async retakePhoto() {
+                    if (this.isDisabled) return;
                     this.photoValue = null;
                     this.itemUrl = null;
                     this.hasItem = false;
                     this.capturedTimestamp = null;
+                    this.capturedLocationLabel = null;
                     this.syncLivewire(null);
+                    if (this.enableWatermark) {
+                        this.fetchGeolocation(false);
+                    }
                     await this.startStream();
                 },
 
                 removeItem() {
+                    if (this.isDisabled) return;
                     if (confirm('Apakah Anda yakin ingin menghapus foto bukti ini dan mengambil foto baru?')) {
                         this.photoValue = null;
                         this.itemUrl = null;
                         this.hasItem = false;
                         this.capturedTimestamp = null;
+                        this.capturedLocationLabel = null;
                         this.syncLivewire(null);
+                        if (this.enableWatermark) {
+                            this.fetchGeolocation(false);
+                        }
                         this.startStream();
                     }
                 },

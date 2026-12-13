@@ -96,15 +96,51 @@ class PklPlacementResource extends Resource
             ->components([
                 Select::make('student_id')
                     ->label('Siswa')
-                    ->options(fn () => User::where('status', 'Aktif')
-                        ->whereHas('role', fn ($q) => $q->where('name', 'Siswa'))
-                        ->orderBy('full_name')
-                        ->pluck('full_name', 'id'))
+                    ->options(function (?PklPlacement $record): array {
+                        return User::query()
+                            ->where('users.status', 'Aktif')
+                            ->whereHas('role', fn ($q) => $q->where('name', 'Siswa'))
+                            ->where(function (Builder $q) use ($record): void {
+                                $q->whereHas('classroom.classLevel', fn (Builder $cl) => $cl->where('name', 'XII')->orWhere('level', 12));
+                                if ($record?->student_id) {
+                                    $q->orWhere('users.id', $record->student_id);
+                                }
+                            })
+                            ->leftJoin('classrooms', 'classrooms.id', '=', 'users.classroom_id')
+                            ->orderBy('users.full_name')
+                            ->toBase()
+                            ->get(['users.id', 'users.full_name', 'classrooms.name as classroom_name'])
+                            ->mapWithKeys(function ($student): array {
+                                return [
+                                    (int) $student->id => $student->classroom_name
+                                        ? "{$student->full_name} ({$student->classroom_name})"
+                                        : (string) $student->full_name,
+                                ];
+                            })
+                            ->all();
+                    })
                     ->searchable()
                     ->preload()
                     ->required()
                     ->rule(fn (Get $get, ?PklPlacement $record): \Closure => function (string $attribute, mixed $value, \Closure $fail) use ($get, $record): void {
-                        if (($get('status') ?? 'Aktif') !== 'Aktif' || ! $value) {
+                        if (! $value) {
+                            return;
+                        }
+
+                        if (! $record || (int) $record->student_id !== (int) $value) {
+                            $isGradeXII = User::query()
+                                ->whereKey((int) $value)
+                                ->whereHas('classroom.classLevel', fn (Builder $cl) => $cl->where('name', 'XII')->orWhere('level', 12))
+                                ->exists();
+
+                            if (! $isGradeXII) {
+                                $fail('Hanya siswa kelas XII yang dapat didaftarkan pada Penempatan PKL.');
+
+                                return;
+                            }
+                        }
+
+                        if (($get('status') ?? 'Aktif') !== 'Aktif') {
                             return;
                         }
 

@@ -220,14 +220,6 @@ class PklJournalExportController extends Controller
                     ->exists();
             }
 
-            if (! $allowed && ($authUser->hasRole('Wali Kelas') || $authUser->role?->name === 'Wali Kelas')) {
-                $classroomIds = $authUser->classrooms()->pluck('classrooms.id')->all();
-                if ($authUser->classroom_id) {
-                    $classroomIds[] = $authUser->classroom_id;
-                }
-                $allowed = in_array($student->classroom_id, $classroomIds, true);
-            }
-
             if (! $allowed) {
                 abort(403, 'Anda tidak memiliki izin untuk mengunduh jurnal siswa ini.');
             }

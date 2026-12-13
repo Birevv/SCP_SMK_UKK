@@ -6,6 +6,8 @@ use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -140,6 +142,23 @@ class JournalPhotoUploadController extends Controller
                 ], 422);
             }
 
+            $geoValidated = $request->validate([
+                'latitude' => ['nullable', 'numeric', 'between:-90,90'],
+                'longitude' => ['nullable', 'numeric', 'between:-180,180'],
+                'accuracy' => ['nullable', 'numeric', 'min:0'],
+                'location_label' => ['nullable', 'string', 'max:255'],
+            ]);
+
+            $locationMeta = null;
+            if (isset($geoValidated['latitude'], $geoValidated['longitude'])) {
+                $locationMeta = [
+                    'latitude' => round((float) $geoValidated['latitude'], 6),
+                    'longitude' => round((float) $geoValidated['longitude'], 6),
+                    'accuracy' => isset($geoValidated['accuracy']) ? round((float) $geoValidated['accuracy'], 1) : null,
+                    'label' => $geoValidated['location_label'] ?? null,
+                ];
+            }
+
             return response()->json([
                 'success' => true,
                 'path' => $storagePath,
@@ -148,7 +167,8 @@ class JournalPhotoUploadController extends Controller
                 'size' => $size,
                 'size_formatted' => $this->formatBytes($size),
                 'mime' => $mimeType,
-                'captured_at' => now()->translatedFormat('d M Y, H:i:s'),
+                'captured_at' => now('Asia/Jakarta')->translatedFormat('d M Y, H:i:s'),
+                'location' => $locationMeta,
             ]);
         } catch (\Illuminate\Validation\ValidationException $ve) {
             return response()->json([
@@ -164,6 +184,149 @@ class JournalPhotoUploadController extends Controller
                 'message' => 'Gagal memproses berkas. Silakan coba lagi.',
             ], 500);
         }
+    }
+
+    /**
+     * Resolve human-readable Indonesian address from GPS coordinates (cached server-side).
+     * When accuracy is coarse (> 50m, typical on desktop/Wi-Fi), omit street/hamlet level
+     * to avoid misleading neighbouring hamlet/road names.
+     */
+    public function reverseGeocode(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'lat' => ['required', 'numeric', 'between:-90,90'],
+            'lng' => ['required', 'numeric', 'between:-180,180'],
+            'accuracy' => ['nullable', 'numeric', 'min:0'],
+        ]);
+
+        $lat = (float) $validated['lat'];
+        $lng = (float) $validated['lng'];
+        $accuracy = isset($validated['accuracy']) ? (float) $validated['accuracy'] : null;
+        $isCoarse = $accuracy !== null && $accuracy > 50.0;
+
+        $precision = $isCoarse ? 3 : 4;
+        $mode = $isCoarse ? 'coarse' : 'fine';
+        $cacheKey = "geo_rev_{$mode}_".number_format($lat, $precision, '.', '').'_'.number_format($lng, $precision, '.', '');
+
+        $address = Cache::remember($cacheKey, now()->addMinutes(30), function () use ($lat, $lng, $isCoarse): ?string {
+            return $this->fetchNominatimAddress($lat, $lng, $isCoarse)
+                ?? $this->fetchBigDataCloudAddress($lat, $lng, $isCoarse);
+        });
+
+        return response()->json([
+            'success' => filled($address),
+            'address' => $address,
+            'granularity' => $mode,
+        ]);
+    }
+
+    protected function fetchNominatimAddress(float $lat, float $lng, bool $isCoarse = false): ?string
+    {
+        try {
+            $response = Http::timeout(4)
+                ->withHeaders([
+                    'User-Agent' => 'SCP-SMK-Terpadu/1.0 (Attendance Geolocation)',
+                    'Accept-Language' => 'id,en;q=0.8',
+                ])
+                ->get('https://nominatim.openstreetmap.org/reverse', [
+                    'format' => 'jsonv2',
+                    'lat' => $lat,
+                    'lon' => $lng,
+                    'zoom' => $isCoarse ? 14 : 17,
+                    'addressdetails' => 1,
+                ]);
+
+            if (! $response->successful()) {
+                return null;
+            }
+
+            $addr = $response->json('address');
+            if (! is_array($addr)) {
+                return null;
+            }
+
+            if ($isCoarse) {
+                $rawParts = [
+                    $addr['city_district'] ?? $addr['subdistrict'] ?? $addr['municipality'] ?? $addr['town'] ?? null,
+                    $addr['county'] ?? $addr['city'] ?? $addr['regency'] ?? null,
+                    $addr['state'] ?? null,
+                ];
+            } else {
+                $rawParts = [
+                    $addr['road'] ?? $addr['amenity'] ?? $addr['building'] ?? null,
+                    $addr['village'] ?? $addr['suburb'] ?? null,
+                    $addr['city_district'] ?? $addr['subdistrict'] ?? $addr['municipality'] ?? null,
+                    $addr['city'] ?? $addr['town'] ?? $addr['county'] ?? $addr['regency'] ?? null,
+                    $addr['state'] ?? null,
+                ];
+            }
+
+            return $this->joinUniqueAddressParts($rawParts);
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    protected function fetchBigDataCloudAddress(float $lat, float $lng, bool $isCoarse = false): ?string
+    {
+        try {
+            $response = Http::timeout(4)->get('https://api.bigdatacloud.net/data/reverse-geocode-client', [
+                'latitude' => $lat,
+                'longitude' => $lng,
+                'localityLanguage' => 'id',
+            ]);
+
+            if (! $response->successful()) {
+                return null;
+            }
+
+            $data = $response->json();
+            if (! is_array($data)) {
+                return null;
+            }
+
+            $rawParts = $isCoarse
+                ? [
+                    $data['city'] ?? $data['locality'] ?? null,
+                    $data['principalSubdivision'] ?? null,
+                ]
+                : [
+                    $data['locality'] ?? null,
+                    $data['city'] ?? null,
+                    $data['principalSubdivision'] ?? null,
+                ];
+
+            return $this->joinUniqueAddressParts($rawParts);
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * @param  array<int, mixed>  $parts
+     */
+    protected function joinUniqueAddressParts(array $parts): ?string
+    {
+        $seen = [];
+        $clean = [];
+
+        foreach ($parts as $part) {
+            if (! is_string($part)) {
+                continue;
+            }
+            $trimmed = trim($part);
+            if ($trimmed === '') {
+                continue;
+            }
+            $key = mb_strtolower($trimmed);
+            if (isset($seen[$key])) {
+                continue;
+            }
+            $seen[$key] = true;
+            $clean[] = $trimmed;
+        }
+
+        return ! empty($clean) ? implode(', ', array_slice($clean, 0, 4)) : null;
     }
 
     protected function canUploadToFolder(User $user, string $folder): bool

@@ -31,18 +31,14 @@ class PklJournalPolicy
         return $user->hasRole('Siswa') || $user->role?->name === 'Siswa';
     }
 
-    protected function isWaliKelas(User $user): bool
+    protected function isTeacherRole(User $user): bool
     {
-        return $user->hasRole('Wali Kelas') || $user->role?->name === 'Wali Kelas';
-    }
-
-    protected function isGuruOnly(User $user): bool
-    {
-        if ($this->isSchoolWideRole($user) || $user->isIndustryMentor() || $this->isWaliKelas($user)) {
+        if ($this->isSchoolWideRole($user) || $user->isIndustryMentor()) {
             return false;
         }
 
-        return $user->hasRole('Guru') || $user->role?->name === 'Guru';
+        return $user->hasAnyRole(['Guru', 'Wali Kelas', 'Guru BK'])
+            || in_array($user->role?->name, ['Guru', 'Wali Kelas', 'Guru BK'], true);
     }
 
     public function viewAny(AuthUser $authUser): bool
@@ -56,7 +52,7 @@ class PklJournalPolicy
                 || $authUser->hasPklJournals();
         }
 
-        if ($this->isGuruOnly($authUser)) {
+        if ($this->isTeacherRole($authUser)) {
             return $authUser->isPklSupervisor();
         }
 
@@ -91,30 +87,20 @@ class PklJournalPolicy
         }
 
         if ($authUser->isPklSupervisor()) {
-            $supervisedStudentIds = $authUser->supervisedPklPlacements()
-                ->where('status', '!=', 'Dibatalkan')
-                ->pluck('student_id')
-                ->all();
+            $summary = $authUser->getSupervisedPklSummary();
 
-            if (in_array($pklJournal->student_id, $supervisedStudentIds, true)) {
-                return true;
-            }
-        }
-
-        if ($this->isWaliKelas($authUser)) {
-            $classroomIds = $authUser->getPivotClassroomIds();
-            if ($authUser->classroom_id) {
-                $classroomIds[] = (int) $authUser->classroom_id;
+            if ($pklJournal->pkl_placement_id) {
+                return in_array((int) $pklJournal->pkl_placement_id, $summary['placement_ids'], true);
             }
 
-            return in_array((int) $pklJournal->classroom_id, $classroomIds, true);
+            return in_array((int) $pklJournal->student_id, $summary['student_ids'], true);
         }
 
         if ($this->isStudent($authUser)) {
             return $pklJournal->student_id === $authUser->id;
         }
 
-        if ($this->isGuruOnly($authUser)) {
+        if ($this->isTeacherRole($authUser)) {
             return false;
         }
 

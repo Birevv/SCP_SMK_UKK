@@ -41,6 +41,16 @@ class CreatePklJournal extends CreateRecord
                     'student_id' => 'Silakan pilih siswa PKL yang valid.',
                 ]);
             }
+
+            $hasPklPlacement = $student->pklPlacements()
+                ->where('status', '!=', 'Dibatalkan')
+                ->exists();
+
+            if (! $hasPklPlacement) {
+                throw ValidationException::withMessages([
+                    'student_id' => 'Hanya siswa yang terdaftar pada Penempatan PKL yang dapat diinputkan Jurnal PKL.',
+                ]);
+            }
         } else {
             $student = $currentUser;
         }

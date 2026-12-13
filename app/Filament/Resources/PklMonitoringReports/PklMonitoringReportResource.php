@@ -83,13 +83,7 @@ class PklMonitoringReportResource extends Resource
         }
 
         if ($user->isPklSupervisor()) {
-            $dudiIds = $user->supervisedPklPlacements()
-                ->where('status', '!=', 'Dibatalkan')
-                ->pluck('dudi_id')
-                ->filter()
-                ->unique()
-                ->values()
-                ->all();
+            $dudiIds = $user->getSupervisedPklSummary()['dudi_ids'];
 
             if (empty($dudiIds)) {
                 return [];
@@ -131,12 +125,7 @@ class PklMonitoringReportResource extends Resource
         }
 
         if ($user->isPklSupervisor()) {
-            $supervisedDudiIds = $user->supervisedPklPlacements()
-                ->where('status', '!=', 'Dibatalkan')
-                ->pluck('dudi_id')
-                ->filter()
-                ->unique()
-                ->all();
+            $supervisedDudiIds = $user->getSupervisedPklSummary()['dudi_ids'];
 
             return $query->where(function (Builder $q) use ($user, $supervisedDudiIds): void {
                 $q->where('teacher_id', $user->id);

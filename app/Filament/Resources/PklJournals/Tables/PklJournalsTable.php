@@ -215,26 +215,9 @@ class PklJournalsTable
                                 : $query->whereRaw('1 = 0');
                         }
 
-                        $classroomIds = [];
-                        if ($user->hasRole('Wali Kelas') || $user->role?->name === 'Wali Kelas') {
-                            $classroomIds = $user->getPivotClassroomIds();
-                            if ($user->classroom_id) {
-                                $classroomIds[] = $user->classroom_id;
-                            }
-                        }
-
-                        if ($user->isPklSupervisor()) {
-                            $supClassroomIds = $user->supervisedPklPlacements()
-                                ->where('status', '!=', 'Dibatalkan')
-                                ->with('student:id,classroom_id')
-                                ->get()
-                                ->pluck('student.classroom_id')
-                                ->filter()
-                                ->all();
-                            $classroomIds = array_merge($classroomIds, $supClassroomIds);
-                        }
-
-                        $classroomIds = array_values(array_unique($classroomIds));
+                        $classroomIds = $user->isPklSupervisor()
+                            ? $user->getSupervisedPklSummary()['classroom_ids']
+                            : [];
 
                         return ! empty($classroomIds)
                             ? $query->whereIn('classrooms.id', $classroomIds)->orderBy('name')
@@ -265,32 +248,9 @@ class PklJournalsTable
                                 : $query->whereRaw('1 = 0');
                         }
 
-                        $dudiIds = [];
-                        if ($user->isPklSupervisor()) {
-                            $dudiIds = $user->supervisedPklPlacements()
-                                ->where('status', '!=', 'Dibatalkan')
-                                ->pluck('dudi_id')
-                                ->filter()
-                                ->all();
-                        }
-
-                        if ($user->hasRole('Wali Kelas') || $user->role?->name === 'Wali Kelas') {
-                            $classroomIds = $user->getPivotClassroomIds();
-                            if ($user->classroom_id) {
-                                $classroomIds[] = $user->classroom_id;
-                            }
-                            if (! empty($classroomIds)) {
-                                $waliDudiIds = \App\Models\PklPlacement::query()
-                                    ->where('status', '!=', 'Dibatalkan')
-                                    ->whereHas('student', fn (Builder $sq) => $sq->whereIn('classroom_id', array_unique($classroomIds)))
-                                    ->pluck('dudi_id')
-                                    ->filter()
-                                    ->all();
-                                $dudiIds = array_merge($dudiIds, $waliDudiIds);
-                            }
-                        }
-
-                        $dudiIds = array_values(array_unique($dudiIds));
+                        $dudiIds = $user->isPklSupervisor()
+                            ? $user->getSupervisedPklSummary()['dudi_ids']
+                            : [];
 
                         return ! empty($dudiIds)
                             ? $query->whereIn('dudis.id', $dudiIds)->orderBy('name')

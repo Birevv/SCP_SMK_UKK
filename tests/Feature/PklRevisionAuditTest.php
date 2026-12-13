@@ -404,9 +404,18 @@ class PklRevisionAuditTest extends TestCase
         ]);
 
         // Form CreatePklAssessment menampilkan tabel Konversi Nilai tanpa background kuning di bawah Penilaian Tujuan Pembelajaran PKL
+        // serta seluruh 5 Tujuan Pembelajaran memiliki skor default 100 (Sangat Kompeten)
         $this->actingAs($mentor);
         Livewire::test(CreatePklAssessment::class)
             ->assertOk()
+            ->assertFormSet([
+                'discipline_score' => 100,
+                'teamwork_score' => 100,
+                'initiative_score' => 100,
+                'responsibility_score' => 100,
+                'technical_score' => 100,
+            ])
+            ->assertSee('100.00')
             ->assertSee('Penilaian Tujuan Pembelajaran PKL')
             ->assertSee('Kesimpulan')
             ->assertSee('Kriteria')

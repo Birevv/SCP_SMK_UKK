@@ -113,6 +113,11 @@ Route::middleware(['auth', EnforceWebIdleTimeout::class, DisableBrowserCache::cl
         ->middleware(['throttle:30,1'])
         ->name('admin.journals.upload-realtime-photo');
 
+    // Reverse Geocoding untuk keterangan alamat lokasi pada watermark foto realtime
+    Route::get('/journals/reverse-geocode', [JournalPhotoUploadController::class, 'reverseGeocode'])
+        ->middleware(['throttle:60,1'])
+        ->name('admin.journals.reverse-geocode');
+
     // Download Bukti Foto Jurnal PKL (Satuan & Bulk ZIP untuk Print)
     Route::get('/pkl-journals/download-photos-bulk', [PklJournalPhotoController::class, 'downloadBulk'])
         ->name('pkl-journals.download-photos-bulk');

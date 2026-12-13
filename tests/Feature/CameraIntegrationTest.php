@@ -13,9 +13,11 @@ use App\Models\Room;
 use App\Models\Schedule;
 use App\Models\Subject;
 use App\Models\User;
+use Carbon\Carbon;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -33,6 +35,7 @@ class CameraIntegrationTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        Carbon::setTestNow(Carbon::parse('2026-12-10 09:00:00', 'Asia/Jakarta'));
         Filament::setCurrentPanel(Filament::getPanel('admin'));
         Storage::fake('public');
 
@@ -74,6 +77,12 @@ class CameraIntegrationTest extends TestCase
             'end_time' => '09:00:00',
             'cycle_type' => 'Putaran 1',
         ]);
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
     }
 
     /**
@@ -328,5 +337,79 @@ class CameraIntegrationTest extends TestCase
 
         $response2->assertOk()
             ->assertJsonPath('success', true);
+    }
+
+    /**
+     * TC-CAM-11: Memastikan komponen kamera realtime mendukung watermark timestamp & geolocation GPS.
+     */
+    public function test_tc_cam_11_timestamp_and_geolocation_watermark_contract(): void
+    {
+        $viewContent = file_get_contents(resource_path('views/filament/forms/components/realtime-photo-capture.blade.php'));
+        $this->assertStringContainsString('navigator.geolocation', $viewContent);
+        $this->assertStringContainsString('fetchGeolocation', $viewContent);
+        $this->assertStringContainsString('formatWatermarkLocation', $viewContent);
+        $this->assertStringContainsString('Perbarui GPS', $viewContent);
+
+        $base64Image = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+
+        $response = $this->actingAs($this->student)
+            ->postJson(route('admin.journals.upload-realtime-photo'), [
+                'photo_base64' => $base64Image,
+                'folder' => 'pkl_journal_photos',
+                'latitude' => -7.889123,
+                'longitude' => 110.328456,
+                'accuracy' => 14.5,
+                'location_label' => 'GPS: -7.889123, 110.328456 (±15m) | Bantul, DI Yogyakarta',
+            ]);
+
+        $response->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('location.latitude', -7.889123)
+            ->assertJsonPath('location.longitude', 110.328456)
+            ->assertJsonPath('location.accuracy', 14.5)
+            ->assertJsonPath('location.label', 'GPS: -7.889123, 110.328456 (±15m) | Bantul, DI Yogyakarta');
+    }
+
+    /**
+     * TC-CAM-12: Memastikan endpoint reverse-geocode mengembalikan keterangan alamat Indonesia yang bersih.
+     */
+    public function test_tc_cam_12_reverse_geocode_returns_indonesian_address(): void
+    {
+        Http::fake([
+            'nominatim.openstreetmap.org/*' => Http::response([
+                'address' => [
+                    'road' => 'Jl. Parangtritis',
+                    'village' => 'Sabdodadi',
+                    'city_district' => 'Bantul',
+                    'county' => 'Kabupaten Bantul',
+                    'state' => 'Daerah Istimewa Yogyakarta',
+                ],
+            ], 200),
+        ]);
+
+        $response = $this->actingAs($this->student)
+            ->getJson(route('admin.journals.reverse-geocode', [
+                'lat' => -7.889123,
+                'lng' => 110.328456,
+                'accuracy' => 15,
+            ]));
+
+        $response->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('granularity', 'fine')
+            ->assertJsonPath('address', 'Jl. Parangtritis, Sabdodadi, Bantul, Kabupaten Bantul');
+
+        // Saat akurasi kasar (> 50m, mis. Wi-Fi/laptop), nama jalan & dusun/hamlet tidak ditampilkan agar tidak meleset
+        $coarseResponse = $this->actingAs($this->student)
+            ->getJson(route('admin.journals.reverse-geocode', [
+                'lat' => -7.880493,
+                'lng' => 110.326382,
+                'accuracy' => 124,
+            ]));
+
+        $coarseResponse->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('granularity', 'coarse')
+            ->assertJsonPath('address', 'Bantul, Kabupaten Bantul, Daerah Istimewa Yogyakarta');
     }
 }

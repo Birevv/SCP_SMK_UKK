@@ -497,12 +497,15 @@ class PklSecurityAuditTest extends TestCase
             'activity_description' => 'Jurnal siswa B',
         ]);
 
-        // 1. Guru Pembimbing / Wali Kelas TIDAK boleh menyetujui jurnal siswa PKL (hanya pihak DUDI yang berhak)
+        // 1. Guru Pembimbing / Wali Kelas TIDAK boleh mengakses jurnal siswa yang tidak dibimbing (journalB)
+        // dan TIDAK boleh menyetujui jurnal siswa bimbingannya (journalA; hanya pihak DUDI yang berhak)
         $this->actingAs($waliSupervisor);
-        Livewire::test(ViewPklJournal::class, ['record' => $journalB->getRouteKey()])
-            ->assertOk()
-            ->assertActionHidden('approve_journal')
-            ->assertActionHidden('reject_journal');
+        $this->assertFalse($waliSupervisor->can('view', $journalB));
+        $this->assertTrue($waliSupervisor->can('view', $journalA));
+
+        $visibleIds = PklJournalResource::getEloquentQuery()->pluck('id')->all();
+        $this->assertContains($journalA->id, $visibleIds);
+        $this->assertNotContains($journalB->id, $visibleIds);
 
         Livewire::test(ViewPklJournal::class, ['record' => $journalA->getRouteKey()])
             ->assertOk()
@@ -837,7 +840,8 @@ class PklSecurityAuditTest extends TestCase
 
         $options = ListPklJournals::getExportablePklStudentOptions($waliSup);
 
-        $this->assertArrayHasKey($studentHomeroom->id, $options);
+        // Wali Kelas yang menjadi Guru Pembimbing PKL hanya boleh melihat/export siswa bimbingannya sendiri
+        $this->assertArrayNotHasKey($studentHomeroom->id, $options);
         $this->assertArrayHasKey($studentSupervised->id, $options);
     }
 

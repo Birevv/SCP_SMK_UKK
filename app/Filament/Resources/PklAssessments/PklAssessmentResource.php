@@ -155,7 +155,7 @@ class PklAssessmentResource extends Resource
                                 ->numeric()
                                 ->minValue(0)
                                 ->maxValue(100)
-                                ->default(85)
+                                ->default(100)
                                 ->required()
                                 ->live(onBlur: true)
                                 ->helperText(fn (Get $get): string => 'Kategori: '.PklAssessment::resolvePredicate((float) ($get($objective['score_column']) ?? 0)))
@@ -187,29 +187,43 @@ class PklAssessmentResource extends Resource
                             ->options(function (?PklAssessment $record): array {
                                 /** @var User|null $user */
                                 $user = Auth::user();
-                                $query = PklPlacement::with(['student.classroom', 'dudi'])
-                                    ->where('status', '!=', 'Dibatalkan');
+                                $query = PklPlacement::query()
+                                    ->where('pkl_placements.status', '!=', 'Dibatalkan')
+                                    ->leftJoin('users', 'users.id', '=', 'pkl_placements.student_id')
+                                    ->leftJoin('classrooms', 'classrooms.id', '=', 'users.classroom_id')
+                                    ->leftJoin('dudis', 'dudis.id', '=', 'pkl_placements.dudi_id');
 
                                 if ($user && $user->isIndustryMentor()) {
                                     $dudiIds = $user->getManagedDudiIds();
-                                    $query->whereIn('dudi_id', $dudiIds);
+                                    $query->whereIn('pkl_placements.dudi_id', $dudiIds);
+                                } elseif ($user
+                                    && ! ($user->hasAnyRole(['Super Admin', 'Waka Kurikulum']) || in_array($user->role?->name, ['Super Admin', 'Waka Kurikulum'], true))
+                                    && $user->isPklSupervisor()) {
+                                    $query->where('pkl_placements.supervisor_teacher_id', $user->id);
                                 }
 
                                 if (! $record) {
                                     $query->whereDoesntHave('assessment');
                                 }
 
-                                return $query->get()
-                                    ->sortBy(fn (PklPlacement $p) => mb_strtolower((string) ($p->student?->full_name ?? '')))
-                                    ->mapWithKeys(function (PklPlacement $p): array {
-                                        $studentName = $p->student?->full_name ?? 'Siswa';
-                                        $className = $p->student?->classroom?->name;
-                                        $dudiName = $p->dudi?->name ?? 'DUDI';
+                                return $query
+                                    ->orderBy('users.full_name')
+                                    ->toBase()
+                                    ->get([
+                                        'pkl_placements.id',
+                                        'users.full_name as student_name',
+                                        'classrooms.name as classroom_name',
+                                        'dudis.name as dudi_name',
+                                    ])
+                                    ->mapWithKeys(function ($p): array {
+                                        $studentName = $p->student_name ?? 'Siswa';
+                                        $className = $p->classroom_name;
+                                        $dudiName = $p->dudi_name ?? 'DUDI';
                                         $label = $className
                                             ? "{$studentName} ({$className}) - {$dudiName}"
                                             : "{$studentName} - {$dudiName}";
 
-                                        return [$p->id => $label];
+                                        return [(int) $p->id => $label];
                                     })
                                     ->all();
                             })

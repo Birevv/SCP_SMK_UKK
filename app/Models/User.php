@@ -350,6 +350,12 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, HasName
     /** @var array<int, bool> */
     protected static array $pklSupervisorMemo = [];
 
+    /** @var array<int, array{placement_ids: array<int, int>, student_ids: array<int, int>, dudi_ids: array<int, int>, classroom_ids: array<int, int>}> */
+    protected static array $supervisedPklSummaryMemo = [];
+
+    /** @var array<int, bool> */
+    protected static array $hasActivePklDudiMemo = [];
+
     /** @var array<int, array<int, int>> */
     protected static array $managedDudiIdsMemo = [];
 
@@ -365,6 +371,8 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, HasName
     public static function clearPklMemoCache(): void
     {
         static::$pklSupervisorMemo = [];
+        static::$supervisedPklSummaryMemo = [];
+        static::$hasActivePklDudiMemo = [];
         static::$managedDudiIdsMemo = [];
         static::$hasPklPlacementMemo = [];
         static::$hasPklJournalsMemo = [];
@@ -441,6 +449,84 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, HasName
         return $this->hasRole('Pembimbing Industri') || $this->role?->name === 'Pembimbing Industri';
     }
 
+    /**
+     * Ringkasan penempatan PKL non-dibatalkan yang diampu guru pembimbing (di-memoize per request, 0 model hydration).
+     *
+     * @return array{placement_ids: array<int, int>, student_ids: array<int, int>, dudi_ids: array<int, int>, classroom_ids: array<int, int>}
+     */
+    public function getSupervisedPklSummary(): array
+    {
+        if ($this->isIndustryMentor() || $this->hasRole('Siswa') || $this->role?->name === 'Siswa') {
+            return [
+                'placement_ids' => [],
+                'student_ids' => [],
+                'dudi_ids' => [],
+                'classroom_ids' => [],
+            ];
+        }
+
+        if (! array_key_exists($this->id, static::$supervisedPklSummaryMemo)) {
+            $rows = PklPlacement::query()
+                ->toBase()
+                ->leftJoin('users', 'users.id', '=', 'pkl_placements.student_id')
+                ->where('pkl_placements.supervisor_teacher_id', $this->id)
+                ->where('pkl_placements.status', '!=', 'Dibatalkan')
+                ->get([
+                    'pkl_placements.id',
+                    'pkl_placements.student_id',
+                    'pkl_placements.dudi_id',
+                    'users.classroom_id',
+                ]);
+
+            $placementIds = [];
+            $studentIds = [];
+            $dudiIds = [];
+            $classroomIds = [];
+
+            foreach ($rows as $row) {
+                if ($row->id !== null) {
+                    $placementIds[(int) $row->id] = (int) $row->id;
+                }
+                if ($row->student_id !== null) {
+                    $studentIds[(int) $row->student_id] = (int) $row->student_id;
+                }
+                if ($row->dudi_id !== null) {
+                    $dudiIds[(int) $row->dudi_id] = (int) $row->dudi_id;
+                }
+                if ($row->classroom_id !== null) {
+                    $classroomIds[(int) $row->classroom_id] = (int) $row->classroom_id;
+                }
+            }
+
+            static::$supervisedPklSummaryMemo[$this->id] = [
+                'placement_ids' => array_values($placementIds),
+                'student_ids' => array_values($studentIds),
+                'dudi_ids' => array_values($dudiIds),
+                'classroom_ids' => array_values($classroomIds),
+            ];
+            static::$pklSupervisorMemo[$this->id] = ! empty($placementIds);
+        }
+
+        return static::$supervisedPklSummaryMemo[$this->id];
+    }
+
+    public function hasActivePklPlacementWithDudi(): bool
+    {
+        if (! ($this->hasRole('Siswa') || $this->role?->name === 'Siswa')) {
+            return false;
+        }
+
+        if (! array_key_exists($this->id, static::$hasActivePklDudiMemo)) {
+            static::$hasActivePklDudiMemo[$this->id] = PklPlacement::query()
+                ->where('student_id', $this->id)
+                ->where('status', 'Aktif')
+                ->whereNotNull('dudi_id')
+                ->exists();
+        }
+
+        return static::$hasActivePklDudiMemo[$this->id];
+    }
+
     public function isPklSupervisor(): bool
     {
         if ($this->isIndustryMentor() || $this->hasRole('Siswa') || $this->role?->name === 'Siswa') {
@@ -448,9 +534,8 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, HasName
         }
 
         if (! array_key_exists($this->id, static::$pklSupervisorMemo)) {
-            static::$pklSupervisorMemo[$this->id] = $this->supervisedPklPlacements()
-                ->where('status', '!=', 'Dibatalkan')
-                ->exists();
+            $summary = $this->getSupervisedPklSummary();
+            static::$pklSupervisorMemo[$this->id] = ! empty($summary['placement_ids']);
         }
 
         return static::$pklSupervisorMemo[$this->id];

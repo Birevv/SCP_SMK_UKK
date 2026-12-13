@@ -40,20 +40,25 @@ class PklJournalForm
                         return $user !== null
                             && ($user->hasRole('Super Admin') || $user->role?->name === 'Super Admin');
                     })
-                    ->options(function (): array {
+                    ->options(function (?Model $record): array {
                         return User::query()
-                            ->where('status', 'Aktif')
+                            ->where('users.status', 'Aktif')
                             ->whereHas('role', fn ($q) => $q->where('name', 'Siswa'))
-                            ->with('classroom')
-                            ->orderBy('full_name')
-                            ->get()
-                            ->mapWithKeys(function (User $student): array {
-                                $className = $student->classroom?->name;
-
+                            ->where(function ($q) use ($record): void {
+                                $q->whereHas('pklPlacements', fn ($p) => $p->where('status', '!=', 'Dibatalkan'));
+                                if ($record?->student_id) {
+                                    $q->orWhere('users.id', $record->student_id);
+                                }
+                            })
+                            ->leftJoin('classrooms', 'classrooms.id', '=', 'users.classroom_id')
+                            ->orderBy('users.full_name')
+                            ->toBase()
+                            ->get(['users.id', 'users.full_name', 'classrooms.name as classroom_name'])
+                            ->mapWithKeys(function ($student): array {
                                 return [
-                                    $student->id => $className
-                                        ? "{$student->full_name} ({$className})"
-                                        : $student->full_name,
+                                    (int) $student->id => $student->classroom_name
+                                        ? "{$student->full_name} ({$student->classroom_name})"
+                                        : (string) $student->full_name,
                                 ];
                             })
                             ->all();
@@ -160,7 +165,7 @@ class PklJournalForm
                     ->default(function () {
                         /** @var User|null $user */
                         $user = Auth::user();
-                        if (! $user) {
+                        if (! $user || ! ($user->hasRole('Siswa') || $user->role?->name === 'Siswa')) {
                             return null;
                         }
 
@@ -181,13 +186,13 @@ class PklJournalForm
                             return false;
                         }
 
-                        return $user->activePklPlacement()->whereNotNull('dudi_id')->exists();
+                        return $user->hasActivePklPlacementWithDudi();
                     })
                     ->dehydrated()
                     ->helperText(function () {
                         /** @var User|null $user */
                         $user = Auth::user();
-                        if ($user && $user->activePklPlacement()->whereNotNull('dudi_id')->exists()) {
+                        if ($user && $user->hasActivePklPlacementWithDudi()) {
                             return 'Nama DUDI tersinkron otomatis dari data Penempatan PKL Anda.';
                         }
 
