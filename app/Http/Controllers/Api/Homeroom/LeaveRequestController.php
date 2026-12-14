@@ -16,32 +16,99 @@ class LeaveRequestController extends Controller
 {
     use ApiResponser;
 
-    protected function getHomeroomClassroom(User $teacher)
+    protected function isSuperAdmin(User $teacher): bool
     {
-        return $teacher->classrooms()->first();
+        return $teacher->hasRole('Super Admin') || $teacher->role?->name === 'Super Admin';
     }
 
-    protected function getStudentIds(int $classroomId)
+    protected function isBk(User $teacher): bool
     {
-        return User::whereHas('role', fn ($q) => $q->where('name', 'Siswa'))
-            ->whereHas('classrooms', fn ($q) => $q->where('classrooms.id', $classroomId))
+        return $teacher->hasRole('Guru BK') || $teacher->role?->name === 'Guru BK';
+    }
+
+    /**
+     * Resolve assigned classrooms for Wali Kelas / Guru BK.
+     *
+     * @return \Illuminate\Support\Collection<int, \App\Models\Classroom>
+     */
+    protected function getAccessibleClassrooms(User $teacher)
+    {
+        if ($this->isBk($teacher)) {
+            $classrooms = $teacher->classrooms()->get();
+            if ($classrooms->isEmpty() && $teacher->classroom_id && $teacher->classroom) {
+                return collect([$teacher->classroom]);
+            }
+
+            return $classrooms;
+        }
+
+        // Wali Kelas mengampu 1 kelas
+        $single = $teacher->classroom ?? $teacher->classrooms()->first();
+
+        return $single ? collect([$single]) : collect();
+    }
+
+    /**
+     * @param  \Illuminate\Support\Collection<int, int>|array<int, int>  $classroomIds
+     * @return \Illuminate\Support\Collection<int, int>
+     */
+    protected function getStudentIdsForClassrooms($classroomIds)
+    {
+        $ids = collect($classroomIds)->filter()->values();
+        if ($ids->isEmpty()) {
+            return collect();
+        }
+
+        return User::where(function ($query) {
+            $query->whereHas('role', fn ($q) => $q->where('name', 'Siswa'))
+                ->orWhereHas('roles', fn ($q) => $q->where('name', 'Siswa'));
+        })
+            ->where('status', 'Aktif')
+            ->where(function ($query) use ($ids) {
+                $query->whereHas('classrooms', fn ($q) => $q->whereIn('classrooms.id', $ids)->where('user_class.status', 'Aktif'))
+                    ->orWhere(function ($legacy) use ($ids) {
+                        $legacy->whereIn('classroom_id', $ids)
+                            ->whereDoesntHave('classrooms');
+                    });
+            })
             ->pluck('id');
     }
 
     public function index(Request $request): JsonResponse
     {
         $teacher = $request->user();
-        $isBK = $teacher->hasRole('Guru BK') || $teacher->role?->name === 'Guru BK';
-        $classroom = $this->getHomeroomClassroom($teacher);
+        $isSuperAdmin = $this->isSuperAdmin($teacher);
+        $isBK = $this->isBk($teacher);
+        $accessibleClassrooms = $isSuperAdmin ? collect() : $this->getAccessibleClassrooms($teacher);
 
-        if (! $classroom && ! $isBK) {
+        if (! $isSuperAdmin && ! $isBK && $accessibleClassrooms->isEmpty()) {
             return $this->errorResponse('Anda Belum Ditugaskan Sebagai Wali Kelas', 403);
         }
 
-        $query = LeaveRequest::with(['student', 'verifiedBy'])->latest();
+        $query = LeaveRequest::with(['student.classrooms', 'student.classroom', 'verifiedBy'])->latest();
 
-        if ($classroom && ! $isBK) {
-            $studentIds = $this->getStudentIds($classroom->id);
+        if (! $isSuperAdmin) {
+            $classroomIds = $accessibleClassrooms->pluck('id');
+
+            if ($request->filled('classroom_id') && $request->classroom_id !== 'all' && $request->classroom_id !== '0') {
+                $requestedId = (int) $request->classroom_id;
+                if ($classroomIds->isNotEmpty() && ! $classroomIds->contains($requestedId)) {
+                    return $this->errorResponse('Anda tidak memiliki akses ke kelas ini', 403);
+                }
+                $classroomIds = collect([$requestedId]);
+            }
+
+            // Wali Kelas selalu dibatasi ke kelasnya; Guru BK dibatasi ke kelas binaannya jika memiliki penugasan kelas spesifik.
+            if ($classroomIds->isNotEmpty()) {
+                $studentIds = $this->getStudentIdsForClassrooms($classroomIds);
+                if ($studentIds->isEmpty()) {
+                    $query->whereRaw('1 = 0');
+                } else {
+                    $query->whereIn('student_id', $studentIds);
+                }
+            }
+        } elseif ($request->filled('classroom_id') && $request->classroom_id !== 'all' && $request->classroom_id !== '0') {
+            $studentIds = $this->getStudentIdsForClassrooms([(int) $request->classroom_id]);
             $query->whereIn('student_id', $studentIds);
         }
 
@@ -60,22 +127,26 @@ class LeaveRequestController extends Controller
     public function show(LeaveRequest $leaveRequest, Request $request): JsonResponse
     {
         $teacher = $request->user();
-        $isBK = $teacher->hasRole('Guru BK') || $teacher->role?->name === 'Guru BK';
-        $classroom = $this->getHomeroomClassroom($teacher);
+        $isSuperAdmin = $this->isSuperAdmin($teacher);
+        $isBK = $this->isBk($teacher);
+        $accessibleClassrooms = $isSuperAdmin ? collect() : $this->getAccessibleClassrooms($teacher);
 
-        if (! $classroom && ! $isBK) {
+        if (! $isSuperAdmin && ! $isBK && $accessibleClassrooms->isEmpty()) {
             return $this->errorResponse('Anda Belum Ditugaskan Sebagai Wali Kelas', 403);
         }
 
-        if ($classroom && ! $isBK) {
-            $studentIds = $this->getStudentIds($classroom->id);
+        if (! $isSuperAdmin && $accessibleClassrooms->isNotEmpty()) {
+            $studentIds = $this->getStudentIdsForClassrooms($accessibleClassrooms->pluck('id'));
             if (! $studentIds->contains($leaveRequest->student_id)) {
-                return $this->errorResponse('Pengajuan Izin Ini Bukan Milik Siswa Di Kelas Anda', 403);
+                return $this->errorResponse('Pengajuan Izin Ini Bukan Milik Siswa Di Kelas Binaan Anda', 403);
             }
         }
 
-        $leaveRequest->load(['student.classrooms']);
-        $studentClassroomName = $classroom?->name ?? $leaveRequest->student?->classrooms?->first()?->name ?? '-';
+        $leaveRequest->load(['student.classrooms', 'student.classroom', 'verifiedBy']);
+        $activeClass = $leaveRequest->student?->classrooms
+            ?->first(fn ($c) => ($c->pivot?->status ?? 'Aktif') === 'Aktif')
+            ?? $leaveRequest->student?->classrooms?->first();
+        $studentClassroomName = $activeClass?->name ?? $leaveRequest->student?->classroom?->name ?? '-';
 
         return $this->successResponse([
             'id' => $leaveRequest->id,
@@ -88,12 +159,14 @@ class LeaveRequestController extends Controller
                 'reason_type' => $leaveRequest->reason_type instanceof \App\Enums\ReasonTypeEnum ? $leaveRequest->reason_type->value : (string) $leaveRequest->reason_type,
                 'start_date' => $leaveRequest->start_date?->format('Y-m-d'),
                 'end_date' => $leaveRequest->end_date?->format('Y-m-d'),
+                'leave_time' => $leaveRequest->leave_time ? substr((string) $leaveRequest->leave_time, 0, 5) : null,
                 'duration_days' => $leaveRequest->start_date && $leaveRequest->end_date ? $leaveRequest->start_date->diffInDays($leaveRequest->end_date) + 1 : null,
                 'duartion_days' => $leaveRequest->start_date && $leaveRequest->end_date ? $leaveRequest->start_date->diffInDays($leaveRequest->end_date) + 1 : null,
                 'description' => $leaveRequest->description,
                 'attachment_url' => $leaveRequest->attachment_photo ? Storage::url($leaveRequest->attachment_photo) : null,
                 'status' => $leaveRequest->status,
                 'rejection_note' => $leaveRequest->rejection_note,
+                'verified_by' => $leaveRequest->verifiedBy?->full_name,
             ],
             'submitted_at' => $leaveRequest->created_at?->format('Y-m-d H:i:s'),
         ], 'Detail Pengajuan Izin Berhasil Diambil');
@@ -102,17 +175,18 @@ class LeaveRequestController extends Controller
     public function verify(VerifyLeaveRequest $request, LeaveRequest $leaveRequest): JsonResponse
     {
         $teacher = $request->user();
-        $isBK = $teacher->hasRole('Guru BK') || $teacher->role?->name === 'Guru BK';
-        $classroom = $this->getHomeroomClassroom($teacher);
+        $isSuperAdmin = $this->isSuperAdmin($teacher);
+        $isBK = $this->isBk($teacher);
+        $accessibleClassrooms = $isSuperAdmin ? collect() : $this->getAccessibleClassrooms($teacher);
 
-        if (! $classroom && ! $isBK) {
+        if (! $isSuperAdmin && ! $isBK && $accessibleClassrooms->isEmpty()) {
             return $this->errorResponse('Anda Belum Ditugaskan Sebagai Wali Kelas', 403);
         }
 
-        if ($classroom && ! $isBK) {
-            $studentIds = $this->getStudentIds($classroom->id);
+        if (! $isSuperAdmin && $accessibleClassrooms->isNotEmpty()) {
+            $studentIds = $this->getStudentIdsForClassrooms($accessibleClassrooms->pluck('id'));
             if (! $studentIds->contains($leaveRequest->student_id)) {
-                return $this->errorResponse('Pengajuan Izin Ini Bukan Milik Siswa Di Kelas Anda', 403);
+                return $this->errorResponse('Pengajuan Izin Ini Bukan Milik Siswa Di Kelas Binaan Anda', 403);
             }
         }
 
@@ -134,7 +208,7 @@ class LeaveRequestController extends Controller
         $statusText = $data['status'] === 'Approved' ? 'Disetujui' : 'Ditolak';
 
         return $this->successResponse(
-            new LeaveRequestResource($leaveRequest->fresh()->load('verifiedBy')),
+            new LeaveRequestResource($leaveRequest->fresh()->load(['student.classrooms', 'student.classroom', 'verifiedBy'])),
             "Pengajuan Izin Berhasil {$statusText}"
         );
     }

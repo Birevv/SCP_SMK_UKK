@@ -15,8 +15,27 @@ class LeaveRequestResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        $student = $this->relationLoaded('student') ? $this->student : null;
+        $classroomName = null;
+
+        if ($student) {
+            if ($student->relationLoaded('classrooms')) {
+                $activeClass = $student->classrooms
+                    ->first(fn ($c) => ($c->pivot?->status ?? 'Aktif') === 'Aktif')
+                    ?? $student->classrooms->first();
+                $classroomName = $activeClass?->name;
+            }
+            if (! $classroomName && $student->relationLoaded('classroom')) {
+                $classroomName = $student->classroom?->name;
+            }
+        }
+
         return [
             'id' => $this->id,
+            'student_id' => $this->student_id,
+            'student_name' => $student?->full_name,
+            'identity_number' => $student?->identity_number,
+            'classroom' => $classroomName,
             'reason_type' => $this->reason_type instanceof \App\Enums\ReasonTypeEnum ? $this->reason_type->value : (string) $this->reason_type,
             'start_date' => $this->start_date?->format('Y-m-d'),
             'end_date' => $this->end_date?->format('Y-m-d'),
