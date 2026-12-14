@@ -138,4 +138,36 @@ class JournalStorePhotoLimitTest extends TestCase
             Carbon::setTestNow();
         }
     }
+
+    public function test_store_journal_allows_empty_or_null_notes(): void
+    {
+        Storage::fake('public');
+
+        try {
+            [$teacher, $student, $schedule] = $this->seedScheduleForToday();
+            Sanctum::actingAs($teacher);
+
+            $photo = UploadedFile::fake()->image('kbm_empty_notes.jpg')->size(512);
+
+            $response = $this->post('/api/teacher/journals', [
+                'schedule_id' => $schedule->id,
+                'date' => '2026-12-14',
+                'teaching_material' => 'Materi Tanpa Catatan Tambahan',
+                'notes' => '',
+                'activity_photo' => $photo,
+                'attendances' => [
+                    ['student_id' => $student->id, 'status' => 'Hadir'],
+                ],
+            ], ['Accept' => 'application/json']);
+
+            $response->assertCreated();
+            $this->assertDatabaseHas('journals', [
+                'schedule_id' => $schedule->id,
+                'teaching_material' => 'Materi Tanpa Catatan Tambahan',
+                'notes' => null,
+            ]);
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
 }

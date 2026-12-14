@@ -129,7 +129,7 @@ class StoreJournalRequest extends FormRequest
                 },
             ],
             'teaching_material' => ['required', 'string', 'max:1000'],
-            'notes' => ['required', 'string', 'max:500'],
+            'notes' => ['nullable', 'string', 'max:500'],
             'activity_photo' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png', 'max:5120'],
             'attendances' => ['required', 'array', 'min:1'],
             'attendances.*.student_id' => ['required', 'integer', 'exists:users,id'],
