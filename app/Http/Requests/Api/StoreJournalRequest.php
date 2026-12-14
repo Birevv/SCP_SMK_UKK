@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Api;
 
+use App\Models\AcademicYear;
 use App\Models\Schedule;
 use App\Models\SystemConfiguration;
 use Carbon\Carbon;
@@ -86,6 +87,13 @@ class StoreJournalRequest extends FormRequest
                     }
 
                     if (! $isSuperAdmin) {
+                        $activeAcademicYearId = AcademicYear::getActiveId();
+                        if ($activeAcademicYearId && $schedule->academic_year_id && (int) $schedule->academic_year_id !== (int) $activeAcademicYearId) {
+                            $fail('Jadwal yang dipilih tidak termasuk dalam Tahun Ajaran aktif saat ini.');
+
+                            return;
+                        }
+
                         $activeCycle = SystemConfiguration::current()->active_cycle;
                         if ($activeCycle && $schedule->cycle_type && $schedule->cycle_type !== $activeCycle) {
                             $fail("Jadwal yang dipilih berada pada {$schedule->cycle_type}, sedangkan siklus aktif saat ini adalah {$activeCycle}.");

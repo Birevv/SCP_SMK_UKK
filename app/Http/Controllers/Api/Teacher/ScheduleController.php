@@ -26,7 +26,8 @@ class ScheduleController extends Controller
         $config = SystemConfiguration::current();
 
         $query = Schedule::with(['subject', 'classroom', 'room'])
-            ->where('teacher_id', $teacher->id);
+            ->where('teacher_id', $teacher->id)
+            ->forActiveAcademicYear();
 
         if ($request->filled('cycle_type')) {
             $query->where('cycle_type', $request->cycle_type);
@@ -94,8 +95,9 @@ class ScheduleController extends Controller
         }
 
         $data = $request->validated();
+        $activeAcademicYearId = $data['academic_year_id'] ?? AcademicYear::getActiveId();
 
-        $conflict = Schedule::where('day_of_week', $data['day_of_week'])
+        $conflictQuery = Schedule::where('day_of_week', $data['day_of_week'])
             ->where('cycle_type', $data['cycle_type'])
             ->where('start_time', '<', $data['end_time'])
             ->where('end_time', '>', $data['start_time'])
@@ -103,8 +105,13 @@ class ScheduleController extends Controller
                 $q->where('teacher_id', $teacher->id)
                     ->orWhere('classroom_id', $data['classroom_id'])
                     ->orWhere('room_id', $data['room_id']);
-            })
-            ->with(['teacher', 'classroom', 'room'])
+            });
+
+        if ($activeAcademicYearId) {
+            $conflictQuery->where('academic_year_id', $activeAcademicYearId);
+        }
+
+        $conflict = $conflictQuery->with(['teacher', 'classroom', 'room'])
             ->first();
 
         if ($conflict) {
@@ -125,7 +132,7 @@ class ScheduleController extends Controller
         }
 
         $data['teacher_id'] = $teacher->id;
-        $data['academic_year_id'] = $data['academic_year_id'] ?? AcademicYear::getActiveId();
+        $data['academic_year_id'] = $activeAcademicYearId;
 
         $schedule = Schedule::create($data);
         $schedule->load(['subject', 'classroom', 'room']);

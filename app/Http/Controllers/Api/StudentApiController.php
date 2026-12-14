@@ -228,6 +228,7 @@ class StudentApiController extends Controller
         $todaySchedules = ! $isKbmDisabled ? Schedule::with(['subject', 'classroom', 'room', 'teacher'])
             ->whereIn('classroom_id', $classroomIds)
             ->where('day_of_week', $dayName)
+            ->forActiveAcademicYear()
             ->forActiveCycle()
             ->orderBy('start_time')
             ->get() : collect();
@@ -265,7 +266,8 @@ class StudentApiController extends Controller
         }
 
         $query = Schedule::with(['subject', 'classroom', 'room', 'teacher'])
-            ->whereIn('classroom_id', $classroomIds);
+            ->whereIn('classroom_id', $classroomIds)
+            ->forActiveAcademicYear();
 
         if ($request->filled('cycle_type')) {
             $query->where('cycle_type', $request->cycle_type);
@@ -326,6 +328,7 @@ class StudentApiController extends Controller
         $schedules = Schedule::with(['subject', 'classroom', 'room', 'teacher'])
             ->whereIn('classroom_id', $classroomIds)
             ->where('day_of_week', $dayName)
+            ->forActiveAcademicYear()
             ->forActiveCycle()
             ->orderBy('start_time')
             ->get();

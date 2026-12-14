@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
+ * @method static \Illuminate\Database\Eloquent\Builder forActiveAcademicYear()
  * @method static \Illuminate\Database\Eloquent\Builder forActiveCycle()
  * @method static \Illuminate\Database\Eloquent\Builder forGrade(string|int $grade)
  * @method static \Illuminate\Database\Eloquent\Builder forMajor(string|int $major)
@@ -169,6 +170,17 @@ class Schedule extends Model
     public function getSubjectNameAttribute(): ?string
     {
         return $this->subject?->name;
+    }
+
+    public function scopeForActiveAcademicYear(Builder $query): Builder
+    {
+        $activeAcademicYearId = AcademicYear::getActiveId();
+
+        if ($activeAcademicYearId) {
+            $query->where('academic_year_id', $activeAcademicYearId);
+        }
+
+        return $query;
     }
 
     public function scopeForActiveCycle($query)

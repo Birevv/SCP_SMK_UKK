@@ -28,6 +28,7 @@ class DashboardController extends Controller
         $schedulesQuery = Schedule::with(['subject', 'classroom.classLevel', 'room'])
             ->where('teacher_id', $teacher->id)
             ->where('day_of_week', $dayName)
+            ->forActiveAcademicYear()
             ->forActiveCycle();
 
         if ($request->filled('grade') || $request->filled('class_level')) {
