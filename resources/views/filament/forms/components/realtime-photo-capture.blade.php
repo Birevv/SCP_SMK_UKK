@@ -384,26 +384,29 @@
                                 <span>Ambil Foto</span>
                             </button>
 
-                            {{-- Tombol Putar Kamera Depan / Belakang --}}
+                            {{-- Tombol Putar Kamera Depan / Belakang (tampil tunggal pada perangkat mobile/dual-facing) --}}
                             <button
                                 type="button"
+                                x-show="canSwitchFacingMode()"
                                 @click="toggleFacingMode()"
-                                :disabled="isCameraLoading || isUploading"
-                                class="scp-btn-cam-secondary"
+                                :disabled="isCameraLoading || isUploading || isSwitchingCamera"
+                                class="scp-btn-cam-secondary cursor-pointer min-h-[44px]"
                                 title="Beralih antara Kamera Depan dan Belakang"
                             >
-                                <svg class="h-4 w-4 text-gray-600 dark:text-gray-300" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                <svg class="h-4 w-4 text-gray-600 dark:text-gray-300" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
                                 </svg>
-                                <span x-text="currentFacingMode === 'environment' ? 'Putar ke Kamera Depan' : 'Putar ke Kamera Belakang'"></span>
+                                <span x-text="isSwitchingCamera ? 'Mengganti Kamera...' : (currentFacingMode === 'environment' ? 'Putar ke Kamera Depan' : 'Putar ke Kamera Belakang')"></span>
                             </button>
 
-                            {{-- Dropdown Pilihan Perangkat jika > 1 kamera terdeteksi --}}
-                            <div x-show="availableDevices.length > 1">
+                            {{-- Dropdown Pilihan Perangkat (hanya untuk desktop multi-webcam tanpa mode depan/belakang) --}}
+                            <div x-show="!canSwitchFacingMode() && availableDevices.length > 1">
                                 <select
                                     x-model="selectedDeviceId"
                                     @change="onDeviceSelected()"
-                                    class="scp-cam-select-device"
+                                    :disabled="isCameraLoading || isUploading || isSwitchingCamera"
+                                    aria-label="Pilih perangkat kamera"
+                                    class="scp-cam-select-device cursor-pointer min-h-[44px]"
                                 >
                                     <template x-for="(dev, idx) in availableDevices" :key="dev.deviceId">
                                         <option :value="dev.deviceId" x-text="dev.label || ('Kamera ' + (idx + 1))"></option>
@@ -440,10 +443,12 @@
 
                             <button
                                 type="button"
+                                x-show="canSwitchFacingMode()"
                                 @click="toggleFacingMode()"
-                                class="scp-btn-cam-secondary"
+                                :disabled="isCameraLoading || isSwitchingCamera"
+                                class="scp-btn-cam-secondary cursor-pointer min-h-[44px]"
                             >
-                                <svg class="h-4 w-4 text-gray-600 dark:text-gray-300" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                <svg class="h-4 w-4 text-gray-600 dark:text-gray-300" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
                                 </svg>
                                 <span x-text="currentFacingMode === 'environment' ? 'Mode: Kamera Belakang' : 'Mode: Kamera Depan'"></span>
@@ -499,6 +504,7 @@
                 currentFacingMode: cfg.defaultFacingMode || 'environment',
                 availableDevices: [],
                 selectedDeviceId: null,
+                isSwitchingCamera: false,
 
                 initComponent() {
                     window.addEventListener('beforeunload', () => {
@@ -510,14 +516,15 @@
                         this.stopGeoWatch();
                     });
 
-                    // Auto-start camera & GPS jika belum ada foto dan form dapat diedit
+                    // Start stream using defaultFacingMode first so mobile opens the requested lens before enumerating devices.
                     if (!this.hasItem && !this.isDisabled) {
                         this.$nextTick(() => {
                             if (this.enableWatermark) {
                                 this.fetchGeolocation(false);
                             }
-                            this.loadAvailableDevices().then(() => {
-                                this.startStream();
+                            this.startStream({
+                                preferredFacing: this.currentFacingMode,
+                                allowGenericFallback: true,
                             });
                         });
                     }
@@ -710,23 +717,108 @@
                     this.stopCameraStream();
                 },
 
+                inferFacingFromLabel(label) {
+                    const text = String(label || '').toLowerCase();
+                    if (!text) return null;
+                    if (/\b(front|user|selfie|facetime|depan)\b/.test(text)) {
+                        return 'user';
+                    }
+                    if (/\b(back|rear|environment|belakang)\b/.test(text)) {
+                        return 'environment';
+                    }
+                    return null;
+                },
+
+                isMobileDevice() {
+                    const ua = navigator.userAgent || '';
+                    return /Android|iPhone|iPad|iPod|Mobile/i.test(ua) ||
+                        (navigator.maxTouchPoints > 1 && window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+                },
+
+                canSwitchFacingMode() {
+                    if (this.availableDevices.length <= 1) {
+                        return false;
+                    }
+                    const hasFront = this.availableDevices.some((d) => this.inferFacingFromLabel(d.label) === 'user');
+                    const hasBack = this.availableDevices.some((d) => this.inferFacingFromLabel(d.label) === 'environment');
+                    if (hasFront && hasBack) {
+                        return true;
+                    }
+                    return this.isMobileDevice();
+                },
+
+                findDeviceForFacing(targetFacing, excludeDeviceId = null) {
+                    if (!this.availableDevices.length) return null;
+
+                    const matching = this.availableDevices.filter(
+                        (d) => this.inferFacingFromLabel(d.label) === targetFacing
+                    );
+
+                    if (matching.length > 0) {
+                        // Prefer the primary sensor over auxiliary wide/macro/tele/depth lenses.
+                        const primary = matching.find(
+                            (d) => !/\b(wide|ultra|macro|tele|depth|ir|bokeh|mono)\b/i.test(d.label || '')
+                        );
+                        return primary || matching[0];
+                    }
+
+                    // Fallback when browser hides labels on a 2-camera mobile device.
+                    if (this.availableDevices.length === 2 && excludeDeviceId) {
+                        return this.availableDevices.find((d) => d.deviceId !== excludeDeviceId) || null;
+                    }
+
+                    return null;
+                },
+
+                syncActiveTrackState(stream, fallbackFacing = null) {
+                    const track = stream && typeof stream.getVideoTracks === 'function'
+                        ? stream.getVideoTracks()[0]
+                        : null;
+                    const settings = track && typeof track.getSettings === 'function'
+                        ? track.getSettings()
+                        : {};
+
+                    if (settings.deviceId) {
+                        this.selectedDeviceId = settings.deviceId;
+                    }
+
+                    const settingsFacing = settings.facingMode === 'user' || settings.facingMode === 'environment'
+                        ? settings.facingMode
+                        : null;
+                    const trackLabelFacing = this.inferFacingFromLabel(track ? track.label : '');
+                    const matchedDev = settings.deviceId
+                        ? this.availableDevices.find((d) => d.deviceId === settings.deviceId)
+                        : null;
+                    const deviceLabelFacing = matchedDev ? this.inferFacingFromLabel(matchedDev.label) : null;
+
+                    this.currentFacingMode = settingsFacing || trackLabelFacing || deviceLabelFacing || fallbackFacing || this.defaultFacingMode;
+                },
+
                 async loadAvailableDevices() {
                     try {
                         if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
                             return;
                         }
                         const devices = await navigator.mediaDevices.enumerateDevices();
-                        this.availableDevices = devices.filter(d => d.kind === 'videoinput');
-                        if (this.availableDevices.length > 0 && !this.selectedDeviceId) {
-                            this.selectedDeviceId = this.availableDevices[0].deviceId;
+                        this.availableDevices = devices.filter((d) => d.kind === 'videoinput');
+                        if (this.mediaStream) {
+                            this.syncActiveTrackState(this.mediaStream, this.currentFacingMode);
                         }
                     } catch (e) {
                         console.warn('Gagal mendeteksi daftar kamera:', e);
                     }
                 },
 
-                async startStream() {
-                    if (this.isDisabled) return;
+                async startStream(options = {}) {
+                    if (this.isDisabled || this.isSwitchingCamera) return false;
+
+                    const preferredFacing = options.preferredFacing || this.currentFacingMode || this.defaultFacingMode;
+                    const preferredDeviceId = options.preferredDeviceId ?? null;
+                    const allowGenericFallback = options.allowGenericFallback !== false;
+                    const avoidDeviceId = options.avoidDeviceId || null;
+
+                    const hadActiveStream = Boolean(this.mediaStream);
+                    this.isSwitchingCamera = true;
                     this.isCameraLoading = true;
                     this.cameraError = null;
                     this.stopCameraStream();
@@ -734,53 +826,116 @@
                     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
                         this.cameraError = 'Browser ini tidak mendukung akses kamera perangkat secara langsung.';
                         this.isCameraLoading = false;
-                        return;
+                        this.isSwitchingCamera = false;
+                        return false;
                     }
 
                     try {
-                        let constraints;
-                        if (this.selectedDeviceId) {
-                            constraints = {
-                                video: {
-                                    deviceId: { exact: this.selectedDeviceId },
-                                    width: { ideal: 1280 },
-                                    height: { ideal: 720 },
-                                },
-                                audio: false,
-                            };
-                        } else {
-                            constraints = {
-                                video: {
-                                    facingMode: this.currentFacingMode === 'user' ? 'user' : { ideal: 'environment' },
-                                    width: { ideal: 1280 },
-                                    height: { ideal: 720 },
-                                },
-                                audio: false,
-                            };
+                        // Give mobile camera hardware time to release the previous sensor before opening another lens.
+                        if (hadActiveStream) {
+                            await new Promise((resolve) => setTimeout(resolve, 160));
                         }
 
-                        let stream;
-                        try {
-                            stream = await navigator.mediaDevices.getUserMedia(constraints);
-                        } catch (firstErr) {
-                            stream = await navigator.mediaDevices.getUserMedia({
-                                video: true,
+                        const attempts = [];
+                        if (preferredDeviceId) {
+                            attempts.push({
+                                video: {
+                                    deviceId: { exact: preferredDeviceId },
+                                    width: { ideal: 1280 },
+                                    height: { ideal: 720 },
+                                },
                                 audio: false,
                             });
+                            attempts.push({
+                                video: { deviceId: { exact: preferredDeviceId } },
+                                audio: false,
+                            });
+                        } else {
+                            const matchedDevice = this.findDeviceForFacing(preferredFacing, avoidDeviceId);
+                            attempts.push({
+                                video: {
+                                    facingMode: { exact: preferredFacing },
+                                    width: { ideal: 1280 },
+                                    height: { ideal: 720 },
+                                },
+                                audio: false,
+                            });
+                            if (matchedDevice && matchedDevice.deviceId) {
+                                attempts.push({
+                                    video: {
+                                        deviceId: { exact: matchedDevice.deviceId },
+                                        width: { ideal: 1280 },
+                                        height: { ideal: 720 },
+                                    },
+                                    audio: false,
+                                });
+                            }
+                            attempts.push({
+                                video: { facingMode: { exact: preferredFacing } },
+                                audio: false,
+                            });
+                            if (matchedDevice && matchedDevice.deviceId) {
+                                attempts.push({
+                                    video: { deviceId: { exact: matchedDevice.deviceId } },
+                                    audio: false,
+                                });
+                            }
+                            if (allowGenericFallback) {
+                                attempts.push({
+                                    video: {
+                                        facingMode: { ideal: preferredFacing },
+                                        width: { ideal: 1280 },
+                                        height: { ideal: 720 },
+                                    },
+                                    audio: false,
+                                });
+                                attempts.push({ video: true, audio: false });
+                            }
+                        }
+
+                        let stream = null;
+                        let lastErr = null;
+                        for (let i = 0; i < attempts.length; i++) {
+                            try {
+                                const candidate = await navigator.mediaDevices.getUserMedia(attempts[i]);
+                                const track = candidate.getVideoTracks()[0];
+                                const activeId = track && typeof track.getSettings === 'function'
+                                    ? track.getSettings().deviceId
+                                    : null;
+
+                                // If switching cameras and the browser returned the exact same lens, try the next strategy.
+                                if (avoidDeviceId && activeId && activeId === avoidDeviceId && i < attempts.length - 1) {
+                                    candidate.getTracks().forEach((t) => {
+                                        try { t.stop(); } catch (e) {}
+                                    });
+                                    continue;
+                                }
+
+                                stream = candidate;
+                                break;
+                            } catch (attemptErr) {
+                                lastErr = attemptErr;
+                            }
+                        }
+
+                        if (!stream) {
+                            throw lastErr || new Error('Perangkat kamera tujuan tidak tersedia.');
                         }
 
                         this.mediaStream = stream;
+                        this.syncActiveTrackState(stream, preferredFacing);
                         this.isStreaming = true;
                         this.isCameraLoading = false;
 
                         this.$nextTick(() => {
                             if (this.$refs.videoRef) {
                                 this.$refs.videoRef.srcObject = stream;
-                                this.$refs.videoRef.play().catch(e => console.warn('Video play error:', e));
+                                this.$refs.videoRef.play().catch((e) => console.warn('Video play error:', e));
                             }
                         });
 
-                        this.loadAvailableDevices();
+                        await this.loadAvailableDevices();
+                        return true;
                     } catch (err) {
                         console.warn('Kamera gagal dimulai:', err);
                         this.isCameraLoading = false;
@@ -796,6 +951,9 @@
                         } else {
                             this.cameraError = 'Kendala akses kamera: ' + (err.message || err.name);
                         }
+                        return false;
+                    } finally {
+                        this.isSwitchingCamera = false;
                     }
                 },
 
@@ -813,21 +971,45 @@
                 },
 
                 async switchFacingMode(mode) {
-                    if (this.currentFacingMode === mode) return;
-                    this.currentFacingMode = mode;
-                    this.selectedDeviceId = null;
-                    await this.startStream();
+                    if (this.isSwitchingCamera || this.currentFacingMode === mode) return;
+
+                    if (!this.isStreaming) {
+                        this.currentFacingMode = mode;
+                        this.selectedDeviceId = null;
+                        return;
+                    }
+
+                    const previousFacing = this.currentFacingMode;
+                    const previousDeviceId = this.selectedDeviceId;
+
+                    const switched = await this.startStream({
+                        preferredFacing: mode,
+                        avoidDeviceId: previousDeviceId,
+                        allowGenericFallback: false,
+                    });
+
+                    // Restore the previous lens cleanly instead of mirroring the same camera on failure.
+                    if (!switched) {
+                        this.cameraError = null;
+                        await this.startStream({
+                            preferredFacing: previousFacing,
+                            preferredDeviceId: previousDeviceId,
+                            allowGenericFallback: true,
+                        });
+                    }
                 },
 
                 async toggleFacingMode() {
                     const nextMode = this.currentFacingMode === 'user' ? 'environment' : 'user';
-                    this.currentFacingMode = nextMode;
-                    this.selectedDeviceId = null;
-                    await this.startStream();
+                    await this.switchFacingMode(nextMode);
                 },
 
                 async onDeviceSelected() {
-                    await this.startStream();
+                    if (!this.selectedDeviceId) return;
+                    await this.startStream({
+                        preferredDeviceId: this.selectedDeviceId,
+                        allowGenericFallback: true,
+                    });
                 },
 
                 async takeSnapshot() {

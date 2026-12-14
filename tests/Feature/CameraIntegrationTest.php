@@ -421,4 +421,23 @@ class CameraIntegrationTest extends TestCase
             ->assertJsonPath('granularity', 'fine')
             ->assertJsonPath('address', 'Jl. Parangtritis, Sabdodadi, Bantul, Kabupaten Bantul');
     }
+
+    /**
+     * TC-CAM-13: Memastikan tombol ganti kamera tidak duplikat dengan dropdown
+     * dan perpindahan kamera depan/belakang menyinkronkan track aktual.
+     */
+    public function test_tc_cam_13_single_camera_switcher_and_real_lens_sync_contract(): void
+    {
+        $viewContent = file_get_contents(resource_path('views/filament/forms/components/realtime-photo-capture.blade.php'));
+
+        // Kontrol tombol dan dropdown saling eksklusif (tidak tampil bersamaan)
+        $this->assertStringContainsString('x-show="canSwitchFacingMode()"', $viewContent);
+        $this->assertStringContainsString('x-show="!canSwitchFacingMode() && availableDevices.length > 1"', $viewContent);
+
+        // Sinkronisasi state dari track aktual & hindari mirror-only stuck saat switch
+        $this->assertStringContainsString('syncActiveTrackState(', $viewContent);
+        $this->assertStringContainsString('findDeviceForFacing(', $viewContent);
+        $this->assertStringContainsString('facingMode: { exact: preferredFacing }', $viewContent);
+        $this->assertStringContainsString('avoidDeviceId', $viewContent);
+    }
 }

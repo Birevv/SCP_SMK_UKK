@@ -26,6 +26,7 @@ class PklJournalForm
                 Select::make('student_id')
                     ->label('Siswa PKL')
                     ->placeholder('Pilih siswa PKL...')
+                    ->selectablePlaceholder(false)
                     ->visible(function (): bool {
                         /** @var User|null $user */
                         $user = Auth::user();
@@ -147,6 +148,7 @@ class PklJournalForm
                         'Izin' => 'Izin',
                     ])
                     ->default('Hadir')
+                    ->selectablePlaceholder(false)
                     ->required()
                     ->live(),
 
@@ -154,6 +156,7 @@ class PklJournalForm
                     ->label('Mode / Lokasi Kerja')
                     ->options(PklJournal::WORK_MODES)
                     ->default('WFO')
+                    ->selectablePlaceholder(false)
                     ->visible(fn (Get $get) => ($get('status') ?? 'Hadir') === 'Hadir')
                     ->required(fn (Get $get) => ($get('status') ?? 'Hadir') === 'Hadir')
                     ->helperText('Pilih WFO (di kantor/DUDI), WFA, WFC, atau WFH sesuai penugasan hari ini.'),
