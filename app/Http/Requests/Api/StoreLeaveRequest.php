@@ -51,9 +51,11 @@ class StoreLeaveRequest extends FormRequest
     #[Override]
     protected function failedValidation(Validator $validator): void
     {
+        $firstError = $validator->errors()->first();
+
         throw new HttpResponseException(response()->json([
             'success' => false,
-            'message' => 'Validasi Pengajuan Izin Gagal.',
+            'message' => $firstError ?: 'Validasi Pengajuan Izin Gagal.',
             'errors' => $validator->errors(),
         ], 422));
     }

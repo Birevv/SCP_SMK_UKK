@@ -36,9 +36,11 @@ class UpdateProfileRequest extends FormRequest
 
     protected function failedValidation(Validator $validator): void
     {
+        $firstError = $validator->errors()->first();
+
         throw new HttpResponseException(response()->json([
             'success' => false,
-            'message' => 'Validasi Update Profile Gagal',
+            'message' => $firstError ?: 'Validasi Update Profile Gagal.',
             'errors' => $validator->errors(),
         ], 422));
     }
@@ -46,7 +48,10 @@ class UpdateProfileRequest extends FormRequest
     public function messages(): array
     {
         return [
-
+            'email.email' => 'Format alamat email tidak valid.',
+            'email.unique' => 'Alamat email tersebut sudah digunakan akun lain.',
+            'phone.max' => 'Nomor telepon maksimal 20 karakter.',
+            'full_name.max' => 'Nama lengkap maksimal 255 karakter.',
         ];
     }
 }

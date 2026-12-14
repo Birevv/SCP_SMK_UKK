@@ -235,4 +235,25 @@ class ApiAcademicYearFilterTest extends TestCase
 
         Carbon::setTestNow();
     }
+
+    public function test_student_dashboard_returns_active_cycle_even_when_today_schedules_empty(): void
+    {
+        // Sabtu (tidak ada KBM -> today_schedules kosong), tapi sistem aktif Putaran 2
+        Carbon::setTestNow(Carbon::parse('2026-12-19 08:00:00', 'Asia/Jakarta'));
+
+        try {
+            \App\Models\SystemConfiguration::current()->update([
+                'active_cycle' => 'Putaran 2',
+            ]);
+
+            $this->actingAs($this->student, 'sanctum');
+
+            $this->getJson('/api/student/dashboard')
+                ->assertOk()
+                ->assertJsonPath('data.active_cycle', 'Putaran 2')
+                ->assertJsonCount(0, 'data.today_schedules');
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
 }

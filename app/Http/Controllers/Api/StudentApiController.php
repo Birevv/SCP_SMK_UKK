@@ -13,6 +13,7 @@ use App\Models\AcademicYear;
 use App\Models\Attendance;
 use App\Models\LeaveRequest;
 use App\Models\Schedule;
+use App\Models\SystemConfiguration;
 use App\Services\AcademicCalendarService;
 use App\Services\PklService;
 use App\Traits\ApiResponser;
@@ -203,8 +204,9 @@ class StudentApiController extends Controller
     {
         $student = $request->user();
         $today = Carbon::today('Asia/Jakarta');
-        $dayName = $today->locale('id')->isoFormat('dddd');
+        $dayName = Schedule::indonesianDayName($today) ?? $today->locale('id')->isoFormat('dddd');
         $activeYear = $this->getActiveAcademicYear();
+        $activeCycle = SystemConfiguration::current()->active_cycle;
 
         $classroomIds = $student->classrooms()->pluck('classrooms.id');
         if ($classroomIds->isEmpty() && $student->classroom_id) {
@@ -244,6 +246,7 @@ class StudentApiController extends Controller
             'classroom' => $classroomName,
             'current_date' => $today->locale('id')->isoFormat('dddd, D MMMM Y'),
             'active_academic_year' => $activeYear?->name,
+            'active_cycle' => $activeCycle,
             'today_event' => $todayEventData,
             'has_calendar_configured' => $hasCalendarConfigured,
             'is_kbm_disabled' => $isKbmDisabled,
