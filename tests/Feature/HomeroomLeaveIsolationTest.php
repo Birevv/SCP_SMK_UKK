@@ -51,6 +51,7 @@ class HomeroomLeaveIsolationTest extends TestCase
         $studentRpl1 = User::factory()->create([
             'full_name' => 'Nadia RPL Satu',
             'identity_number' => '00810001',
+            'phone' => '081234567899',
             'role_id' => null,
             'status' => 'Aktif',
         ]);
@@ -80,7 +81,8 @@ class HomeroomLeaveIsolationTest extends TestCase
             'submitted_by' => $studentRpl1->id,
             'start_date' => '2026-12-14',
             'end_date' => '2026-12-14',
-            'reason_type' => 'Sakit',
+            'leave_time' => '09:30:00',
+            'reason_type' => 'Pulang Cepat',
             'description' => 'Demam tinggi',
             'status' => 'Pending',
         ]);
@@ -161,7 +163,15 @@ class HomeroomLeaveIsolationTest extends TestCase
         $verifyRes->assertOk()
             ->assertJsonPath('data.student_name', 'Nadia RPL Satu')
             ->assertJsonPath('data.classroom', 'XII RPL 1')
+            ->assertJsonPath('data.student_phone', '081234567899')
             ->assertJsonPath('data.status', 'Approved');
+
+        // Show endpoint includes phone, leave_time, and verified_by
+        $showRes = $this->getJson("/api/homeroom/leave-requests/{$data['leaveRpl1']->id}");
+        $showRes->assertOk()
+            ->assertJsonPath('data.student.phone', '081234567899')
+            ->assertJsonPath('data.leave_info.leave_time', '09:30')
+            ->assertJsonPath('data.leave_info.verified_by', $data['bk']->full_name);
     }
 
     public function test_school_wide_guru_bk_without_assigned_classrooms_can_access_all_leaves(): void

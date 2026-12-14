@@ -36,6 +36,7 @@ class LeaveRequestResource extends JsonResource
             'student_name' => $student?->full_name,
             'identity_number' => $student?->identity_number,
             'classroom' => $classroomName,
+            'student_phone' => $student?->phone,
             'reason_type' => $this->reason_type instanceof \App\Enums\ReasonTypeEnum ? $this->reason_type->value : (string) $this->reason_type,
             'start_date' => $this->start_date?->format('Y-m-d'),
             'end_date' => $this->end_date?->format('Y-m-d'),

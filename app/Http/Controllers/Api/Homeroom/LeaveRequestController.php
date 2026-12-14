@@ -154,6 +154,7 @@ class LeaveRequestController extends Controller
                 'full_name' => $leaveRequest->student?->full_name,
                 'identity_number' => $leaveRequest->student?->identity_number,
                 'classroom' => $studentClassroomName,
+                'phone' => $leaveRequest->student?->phone,
             ],
             'leave_info' => [
                 'reason_type' => $leaveRequest->reason_type instanceof \App\Enums\ReasonTypeEnum ? $leaveRequest->reason_type->value : (string) $leaveRequest->reason_type,
