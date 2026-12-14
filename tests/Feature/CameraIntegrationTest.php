@@ -440,4 +440,19 @@ class CameraIntegrationTest extends TestCase
         $this->assertStringContainsString('facingMode: { exact: preferredFacing }', $viewContent);
         $this->assertStringContainsString('avoidDeviceId', $viewContent);
     }
+
+    /**
+     * TC-CAM-14: Memastikan setelah foto dihapus / diambil ulang, Livewire tidak menimpa DOM kamera
+     * (wire:ignore, tidak ada x-cloak kondisional, deferred wire.set, dan restart kamera via $nextTick).
+     */
+    public function test_tc_cam_14_delete_and_retake_camera_survives_livewire_sync_contract(): void
+    {
+        $viewContent = file_get_contents(resource_path('views/filament/forms/components/realtime-photo-capture.blade.php'));
+
+        $this->assertStringContainsString('wire:ignore', $viewContent);
+        $this->assertStringNotContainsString('@if($initialUrl) x-cloak @endif', $viewContent);
+        $this->assertStringNotContainsString('@if(! $initialUrl) x-cloak @endif', $viewContent);
+        $this->assertStringContainsString('wire.set(this.statePath, value, false)', $viewContent);
+        $this->assertStringContainsString('resetCaptureAndRestartCamera()', $viewContent);
+    }
 }

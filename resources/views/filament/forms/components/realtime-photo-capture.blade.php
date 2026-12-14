@@ -29,6 +29,7 @@
     @endphp
 
     <div
+        wire:ignore
         x-data="scpInlineCameraComponent({
             wire: $wire,
             statePath: @js($statePath),
@@ -47,8 +48,8 @@
         x-init="initComponent()"
         class="scp-cam-wrapper"
     >
-        {{-- Hidden Input for Livewire Form Submission --}}
-        <input type="hidden" name="{{ $statePath }}" wire:model.defer="{{ $statePath }}" :value="photoValue" />
+        {{-- Hidden Input for Form State Reflection --}}
+        <input type="hidden" name="{{ $statePath }}" :value="photoValue || ''" />
 
         {{-- Hidden Canvas for Snapshot Capture & Watermarking --}}
         <canvas x-ref="snapshotCanvasRef" style="display: none;"></canvas>
@@ -57,7 +58,7 @@
         <div class="scp-cam-inline-card">
 
             {{-- 1. KONDISI SUDAH ADA FOTO / LAMPIRAN (PREVIEW HASIL FOTO REALTIME ATAU DOKUMEN) --}}
-            <div x-show="hasItem" @if(! $initialUrl) x-cloak @endif>
+            <div x-show="hasItem" x-cloak>
                 <div class="scp-cam-inline-header">
                     <div class="scp-cam-inline-title">
                         <svg class="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
@@ -264,7 +265,7 @@
 
             {{-- 2. KONDISI KAMERA LANGSUNG DITAMPILKAN DI HALAMAN (HANYA SAAT FORM EDIT/CREATE DAN TIDAK ADA FOTO) --}}
             @if(! $isDisabled)
-            <div x-show="!hasItem" @if($initialUrl) x-cloak @endif>
+            <div x-show="!hasItem" x-cloak>
                 <div class="scp-cam-inline-header">
                     <div class="scp-cam-inline-title">
                         <svg class="h-4 w-4 text-primary-600 dark:text-primary-400" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
@@ -1214,52 +1215,67 @@
 
                             this.syncLivewire(result.path);
                         } else {
+                            this.isUploading = false;
                             alert('Gagal menyimpan foto: ' + (result.message || 'Terjadi kesalahan'));
-                            // Jika gagal, nyalakan kembali stream kamera
-                            this.startStream();
+                            // Jika gagal, nyalakan kembali stream kamera setelah DOM siap
+                            this.$nextTick(() => {
+                                this.startStream({
+                                    preferredFacing: this.currentFacingMode,
+                                    allowGenericFallback: true,
+                                });
+                            });
                         }
                     } catch (e) {
                         console.error('Upload camera snapshot gagal:', e);
+                        this.isUploading = false;
                         alert('Gagal mengunggah foto: ' + e.message);
-                        this.startStream();
+                        this.$nextTick(() => {
+                            this.startStream({
+                                preferredFacing: this.currentFacingMode,
+                                allowGenericFallback: true,
+                            });
+                        });
                     } finally {
                         this.isUploading = false;
                     }
                 },
 
-                async retakePhoto() {
-                    if (this.isDisabled) return;
+                resetCaptureAndRestartCamera() {
+                    this.stopCameraStream();
                     this.photoValue = null;
                     this.itemUrl = null;
                     this.hasItem = false;
                     this.isPhotoRevealed = false;
                     this.isPhotoLoading = false;
                     this.photoLoadError = false;
+                    this.isUploading = false;
+                    this.isCameraLoading = false;
+                    this.isSwitchingCamera = false;
+                    this.cameraError = null;
+                    this.selectedDeviceId = null;
                     this.capturedTimestamp = null;
                     this.capturedLocationLabel = null;
                     this.syncLivewire(null);
                     if (this.enableWatermark) {
                         this.fetchGeolocation(false);
                     }
-                    await this.startStream();
+                    this.$nextTick(() => {
+                        this.startStream({
+                            preferredFacing: this.currentFacingMode,
+                            allowGenericFallback: true,
+                        });
+                    });
+                },
+
+                async retakePhoto() {
+                    if (this.isDisabled) return;
+                    this.resetCaptureAndRestartCamera();
                 },
 
                 removeItem() {
                     if (this.isDisabled) return;
                     if (confirm('Apakah Anda yakin ingin menghapus foto bukti ini dan mengambil foto baru?')) {
-                        this.photoValue = null;
-                        this.itemUrl = null;
-                        this.hasItem = false;
-                        this.isPhotoRevealed = false;
-                        this.isPhotoLoading = false;
-                        this.photoLoadError = false;
-                        this.capturedTimestamp = null;
-                        this.capturedLocationLabel = null;
-                        this.syncLivewire(null);
-                        if (this.enableWatermark) {
-                            this.fetchGeolocation(false);
-                        }
-                        this.startStream();
+                        this.resetCaptureAndRestartCamera();
                     }
                 },
 
@@ -1268,9 +1284,9 @@
                     const wire = this.wireInstance || (typeof this.$wire !== 'undefined' ? this.$wire : null) || (window.Livewire && this.$el ? window.Livewire.find(this.$el.closest('[wire\\:id]')?.getAttribute('wire:id')) : null);
                     if (wire) {
                         if (typeof wire.set === 'function') {
-                            wire.set(this.statePath, value);
+                            wire.set(this.statePath, value, false);
                         } else if (typeof wire.$set === 'function') {
-                            wire.$set(this.statePath, value);
+                            wire.$set(this.statePath, value, false);
                         }
                     }
                 }
