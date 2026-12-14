@@ -151,16 +151,33 @@ class ScheduleController extends Controller
         $classroomId = $schedule->classroom_id;
         $today = Carbon::today('Asia/Jakarta');
 
-        $students = User::whereHas('role', fn ($q) => $q->where('name', 'Siswa'))
-            ->whereHas('classrooms', fn ($q) => $q->where('classrooms.id', $classroomId))
+        $studentModels = User::where(function ($query) {
+            $query->whereHas('role', fn ($q) => $q->where('name', 'Siswa'))
+                ->orWhereHas('roles', fn ($q) => $q->where('name', 'Siswa'));
+        })
+            ->where('status', 'Aktif')
+            ->where(function ($query) use ($classroomId) {
+                $query->whereHas('classrooms', fn ($q) => $q->where('classrooms.id', $classroomId)->where('user_class.status', 'Aktif'))
+                    ->orWhere(function ($legacy) use ($classroomId) {
+                        $legacy->where('classroom_id', $classroomId)
+                            ->whereDoesntHave('classrooms');
+                    });
+            })
             ->orderBy('full_name')
-            ->get()
-            ->map(function (User $student) use ($today) {
-                $approvedLeave = LeaveRequest::where('student_id', $student->id)
-                    ->where('status', 'Approved')
-                    ->whereDate('start_date', '<=', $today)
-                    ->whereDate('end_date', '>=', $today)
-                    ->first();
+            ->get();
+
+        $approvedLeaves = $studentModels->isNotEmpty()
+            ? LeaveRequest::whereIn('student_id', $studentModels->pluck('id'))
+                ->where('status', 'Approved')
+                ->whereDate('start_date', '<=', $today)
+                ->whereDate('end_date', '>=', $today)
+                ->get()
+                ->keyBy('student_id')
+            : collect();
+
+        $students = $studentModels
+            ->map(function (User $student) use ($approvedLeaves) {
+                $approvedLeave = $approvedLeaves->get($student->id);
 
                 return [
                     'id' => $student->id,
