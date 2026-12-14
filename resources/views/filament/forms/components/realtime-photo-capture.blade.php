@@ -6,13 +6,16 @@
             $initialState = reset($initialState);
         }
         $initialUrl = null;
-        if (is_string($initialState) && ! empty($initialState)) {
-            if (str_starts_with($initialState, 'http://') || str_starts_with($initialState, 'https://')) {
-                $initialUrl = $initialState;
-            } elseif (str_starts_with($initialState, '/storage/')) {
-                $initialUrl = asset(ltrim($initialState, '/'));
+        if (is_string($initialState) && trim($initialState) !== '') {
+            $normalizedPath = str_replace('\\', '/', trim($initialState));
+            if (str_starts_with($normalizedPath, 'http://') || str_starts_with($normalizedPath, 'https://')) {
+                $initialUrl = $normalizedPath;
+            } elseif (str_starts_with($normalizedPath, '/storage/')) {
+                $initialUrl = asset(ltrim($normalizedPath, '/'));
+            } elseif (str_starts_with($normalizedPath, 'storage/')) {
+                $initialUrl = asset($normalizedPath);
             } else {
-                $initialUrl = asset('storage/' . ltrim($initialState, '/'));
+                $initialUrl = asset('storage/' . ltrim($normalizedPath, '/'));
             }
         }
 
@@ -62,9 +65,28 @@
                         </svg>
                         <span>{{ $captureType === 'leave_request' ? 'Lampiran Bukti Perizinan' : ($captureType === 'pkl_journal' ? 'Bukti Foto Kegiatan PKL' : ($captureType === 'pkl_monitoring' ? 'Bukti Foto Monitoring PKL' : 'Bukti Foto Kegiatan Pembelajaran')) }}</span>
                     </div>
-                    <div class="flex flex-col items-end gap-0.5 text-right">
-                        <span class="text-xs text-gray-600 dark:text-gray-300 font-mono" x-show="capturedTimestamp" x-text="capturedTimestamp"></span>
-                        <span class="text-[11px] text-gray-500 dark:text-gray-400 font-mono" x-show="capturedLocationLabel" x-text="capturedLocationLabel"></span>
+                    <div class="flex items-center gap-2 flex-wrap justify-end">
+                        <div class="flex flex-col items-end gap-0.5 text-right" x-show="capturedTimestamp || capturedLocationLabel">
+                            <span class="text-xs text-gray-600 dark:text-gray-300 font-mono" x-show="capturedTimestamp" x-text="capturedTimestamp"></span>
+                            <span class="text-[11px] text-gray-500 dark:text-gray-400 font-mono" x-show="capturedLocationLabel" x-text="capturedLocationLabel"></span>
+                        </div>
+                        @if(! $isPdf)
+                            <button
+                                type="button"
+                                x-show="itemUrl"
+                                @click="toggleSavedPhoto()"
+                                class="scp-cam-link-chip scp-cam-link-chip--neutral"
+                            >
+                                <svg x-show="!isPhotoRevealed" class="h-4 w-4 shrink-0" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z" />
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                </svg>
+                                <svg x-show="isPhotoRevealed" class="h-4 w-4 shrink-0" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M3.98 8.223A10.477 10.477 0 001.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.45 10.45 0 0112 4.5c4.756 0 8.773 3.162 10.065 7.498a10.523 10.523 0 01-4.293 5.774M6.228 6.228L3 3m3.228 3.228l3.65 3.65m7.894 7.894L21 21m-3.228-3.228l-3.65-3.65m0 0a3 3 0 10-4.243-4.243m4.242 4.242L9.88 9.88" />
+                                </svg>
+                                <span x-text="isPhotoRevealed ? 'Sembunyikan Gambar' : 'Tampilkan Gambar'"></span>
+                            </button>
+                        @endif
                     </div>
                 </div>
 
@@ -84,28 +106,29 @@
                         </div>
                     </div>
                 @else
-                    {{-- Kondisi foto tersimpan belum dibuka: tampilkan tombol Download / Tampilkan Foto (0 request gambar) --}}
+                    {{-- Kondisi foto tersimpan belum dibuka: tampilkan kartu on-demand yang rapi (0 request gambar) --}}
                     <div
                         x-show="!isPhotoRevealed"
-                        class="rounded-xl border border-dashed border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/70 px-4 py-6 text-center"
+                        class="scp-cam-saved-box"
                     >
-                        <div class="mx-auto mb-2.5 flex h-11 w-11 items-center justify-center rounded-full bg-primary-50 dark:bg-primary-950/60 text-primary-600 dark:text-primary-400">
+                        <div class="scp-cam-saved-icon">
                             <svg class="h-5 w-5" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z" />
                             </svg>
                         </div>
-                        <p class="text-sm font-semibold text-gray-800 dark:text-gray-100">Foto Bukti Tersimpan</p>
-                        <p class="text-xs text-gray-500 dark:text-gray-400 mt-1 mb-4">
+                        <p class="scp-cam-saved-title">Foto Bukti Tersimpan</p>
+                        <p class="scp-cam-saved-desc">
                             Klik tombol di bawah untuk mengunduh dan menampilkan foto bukti.
                         </p>
-                        <div class="flex items-center justify-center gap-2.5 flex-wrap">
+                        <div class="scp-cam-saved-actions">
                             <button
                                 type="button"
                                 @click="revealSavedPhoto()"
-                                class="scp-btn-cam-primary cursor-pointer min-h-[44px]"
+                                class="scp-btn-cam-primary"
                             >
-                                <svg class="h-4 w-4" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+                                <svg class="h-4 w-4 shrink-0" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z" />
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                                 </svg>
                                 <span>Download &amp; Tampilkan Foto</span>
                             </button>
@@ -113,67 +136,68 @@
                             <a
                                 :href="itemUrl"
                                 download
-                                class="scp-btn-cam-secondary cursor-pointer min-h-[44px] inline-flex items-center"
+                                class="scp-btn-cam-secondary"
                             >
+                                <svg class="h-4 w-4 shrink-0" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+                                </svg>
                                 <span>Simpan File</span>
                             </a>
                         </div>
                     </div>
 
                     {{-- Kondisi foto sudah diklik / baru saja dijepret dari kamera --}}
-                    <div
-                        x-show="isPhotoRevealed"
-                        x-cloak
-                        class="scp-cam-inline-viewport relative"
-                        style="aspect-ratio: 16 / 9; max-height: 380px;"
-                    >
+                    <template x-if="isPhotoRevealed && itemUrl">
                         <div
-                            x-show="isPhotoLoading"
-                            class="scp-cam-loading-overlay"
+                            class="scp-cam-inline-viewport relative"
+                            style="aspect-ratio: 16 / 9; max-height: 380px;"
                         >
-                            <div class="scp-cam-spinner"></div>
-                            <p class="scp-cam-loading-text">Mengunduh Foto...</p>
-                        </div>
-
-                        <div
-                            x-show="photoLoadError && !isPhotoLoading"
-                            x-cloak
-                            class="flex flex-col items-center justify-center h-full p-6 text-center text-xs text-amber-300"
-                        >
-                            <p class="font-medium mb-2">Gagal memuat foto dari server.</p>
-                            <button
-                                type="button"
-                                @click="revealSavedPhoto()"
-                                class="scp-btn-cam-secondary cursor-pointer"
+                            <div
+                                x-show="isPhotoLoading"
+                                class="scp-cam-loading-overlay"
                             >
-                                Coba Lagi
-                            </button>
-                        </div>
+                                <div class="scp-cam-spinner"></div>
+                                <p class="scp-cam-loading-text">Mengunduh Foto...</p>
+                            </div>
 
-                        <template x-if="isPhotoRevealed && itemUrl">
+                            <div
+                                x-show="photoLoadError && !isPhotoLoading"
+                                class="scp-cam-photo-error"
+                            >
+                                <p class="font-medium m-0">Gagal memuat foto dari server.</p>
+                                <button
+                                    type="button"
+                                    @click="revealSavedPhoto()"
+                                    class="scp-btn-cam-secondary"
+                                >
+                                    Coba Lagi
+                                </button>
+                            </div>
+
                             <img
                                 :src="itemUrl"
+                                x-init="$nextTick(() => { if ($el.complete && $el.naturalWidth > 0) { isPhotoLoading = false; photoLoadError = false; } })"
                                 x-on:load="isPhotoLoading = false; photoLoadError = false"
                                 x-on:error="isPhotoLoading = false; photoLoadError = true"
                                 alt="Bukti Foto Realtime"
                                 class="scp-cam-inline-video"
                                 style="object-fit: contain; background-color: #020617;"
                             />
-                        </template>
-                    </div>
+                        </div>
+                    </template>
                 @endif
 
                 {{-- Action / Info Links & Buttons --}}
-                <div class="mt-3 flex items-center justify-between gap-2 flex-wrap">
+                <div class="scp-cam-preview-footer" x-show="isPhotoRevealed || !isDisabled">
                     @if(! $isPdf)
-                        <div class="flex items-center gap-3 flex-wrap" x-show="isPhotoRevealed && itemUrl" x-cloak>
+                        <div class="scp-cam-preview-links" x-show="isPhotoRevealed && itemUrl" x-cloak>
                             <a
                                 :href="itemUrl"
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                class="text-xs font-semibold text-primary-600 hover:text-primary-700 dark:text-primary-400 inline-flex items-center gap-1 cursor-pointer"
+                                class="scp-cam-link-chip scp-cam-link-chip--primary"
                             >
-                                <svg class="h-4 w-4" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                <svg class="h-4 w-4 shrink-0" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" />
                                 </svg>
                                 <span>Lihat Foto Ukuran Penuh</span>
@@ -182,9 +206,9 @@
                             <a
                                 :href="itemUrl"
                                 download
-                                class="text-xs font-semibold text-gray-600 hover:text-gray-800 dark:text-gray-300 dark:hover:text-white inline-flex items-center gap-1 cursor-pointer"
+                                class="scp-cam-link-chip scp-cam-link-chip--neutral"
                             >
-                                <svg class="h-4 w-4" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                <svg class="h-4 w-4 shrink-0" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
                                 </svg>
                                 <span>Download File</span>
@@ -193,13 +217,14 @@
                             <button
                                 type="button"
                                 @click="hideSavedPhoto()"
-                                class="text-xs font-medium text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 cursor-pointer"
+                                class="scp-cam-link-chip scp-cam-link-chip--neutral"
                             >
-                                Sembunyikan
+                                <svg class="h-4 w-4 shrink-0" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M3.98 8.223A10.477 10.477 0 001.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.45 10.45 0 0112 4.5c4.756 0 8.773 3.162 10.065 7.498a10.523 10.523 0 01-4.293 5.774M6.228 6.228L3 3m3.228 3.228l3.65 3.65m7.894 7.894L21 21m-3.228-3.228l-3.65-3.65m0 0a3 3 0 10-4.243-4.243m4.242 4.242L9.88 9.88" />
+                                </svg>
+                                <span>Sembunyikan Gambar</span>
                             </button>
                         </div>
-                    @else
-                        <span></span>
                     @endif
 
                     @if(! $isDisabled)
@@ -548,6 +573,14 @@
                     this.isPhotoRevealed = false;
                     this.isPhotoLoading = false;
                     this.photoLoadError = false;
+                },
+
+                toggleSavedPhoto() {
+                    if (this.isPhotoRevealed) {
+                        this.hideSavedPhoto();
+                    } else {
+                        this.revealSavedPhoto();
+                    }
                 },
 
                 getGeoPrimaryText() {

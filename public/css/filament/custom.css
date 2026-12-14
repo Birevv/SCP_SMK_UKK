@@ -3377,6 +3377,98 @@ html.dark .scp-cam-inline-title,
     color: #f8fafc !important;
 }
 
+.scp-cam-saved-box {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    text-align: center !important;
+    gap: 0.5rem !important;
+    padding: 1.75rem 1.25rem !important;
+    border-radius: 0.75rem !important;
+    border: 1.5px dashed #cbd5e1 !important;
+    background-color: #f8fafc !important;
+    box-sizing: border-box !important;
+}
+
+html.dark .scp-cam-saved-box,
+.dark .scp-cam-saved-box {
+    border-color: #334155 !important;
+    background-color: rgba(15, 23, 42, 0.55) !important;
+}
+
+.scp-cam-saved-icon {
+    width: 44px !important;
+    height: 44px !important;
+    min-width: 44px !important;
+    min-height: 44px !important;
+    border-radius: 9999px !important;
+    background-color: #eff6ff !important;
+    color: #2563eb !important;
+    border: 1px solid #dbeafe !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    margin-bottom: 0.25rem !important;
+}
+
+html.dark .scp-cam-saved-icon,
+.dark .scp-cam-saved-icon {
+    background-color: rgba(37, 99, 235, 0.16) !important;
+    color: #60a5fa !important;
+    border-color: rgba(59, 130, 246, 0.3) !important;
+}
+
+.scp-cam-saved-title {
+    margin: 0 !important;
+    font-size: 0.9375rem !important;
+    font-weight: 700 !important;
+    color: #0f172a !important;
+    line-height: 1.35 !important;
+}
+
+html.dark .scp-cam-saved-title,
+.dark .scp-cam-saved-title {
+    color: #f8fafc !important;
+}
+
+.scp-cam-saved-desc {
+    margin: 0 0 0.5rem 0 !important;
+    max-width: 340px !important;
+    font-size: 0.8125rem !important;
+    color: #475569 !important;
+    line-height: 1.45 !important;
+}
+
+html.dark .scp-cam-saved-desc,
+.dark .scp-cam-saved-desc {
+    color: #94a3b8 !important;
+}
+
+.scp-cam-saved-actions {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    flex-wrap: wrap !important;
+    gap: 0.625rem !important;
+    margin-top: 0.25rem !important;
+}
+
+.scp-cam-photo-error {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 0.75rem !important;
+    height: 100% !important;
+    width: 100% !important;
+    padding: 1.5rem !important;
+    text-align: center !important;
+    font-size: 0.8125rem !important;
+    color: #fde68a !important;
+    box-sizing: border-box !important;
+}
+
 .scp-cam-inline-viewport {
     position: relative !important;
     width: 100% !important;
@@ -3434,6 +3526,101 @@ html.dark .scp-cam-inline-viewport,
     gap: 0.625rem !important;
     flex-wrap: wrap !important;
     margin-top: 1rem !important;
+}
+
+.scp-cam-preview-footer {
+    margin-top: 1.125rem !important;
+    padding-top: 0.25rem !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 0.875rem !important;
+}
+
+.scp-cam-preview-footer .scp-cam-inline-controls {
+    margin-top: 0 !important;
+    justify-content: flex-start !important;
+}
+
+.scp-cam-preview-links {
+    display: flex !important;
+    align-items: center !important;
+    flex-wrap: wrap !important;
+    gap: 0.625rem !important;
+    padding: 0.25rem 0 !important;
+}
+
+.scp-cam-link-chip {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 0.375rem !important;
+    padding: 0.5rem 0.875rem !important;
+    min-height: 40px !important;
+    border-radius: 0.5rem !important;
+    font-size: 0.75rem !important;
+    font-weight: 600 !important;
+    line-height: 1.25 !important;
+    text-decoration: none !important;
+    cursor: pointer !important;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease !important;
+}
+
+.scp-cam-link-chip--primary {
+    background-color: #eff6ff !important;
+    color: #1d4ed8 !important;
+    border: 1px solid #bfdbfe !important;
+}
+
+.scp-cam-link-chip--primary:hover {
+    background-color: #dbeafe !important;
+    border-color: #93c5fd !important;
+}
+
+html.dark .scp-cam-link-chip--primary,
+.dark .scp-cam-link-chip--primary {
+    background-color: rgba(37, 99, 235, 0.18) !important;
+    color: #93c5fd !important;
+    border-color: rgba(59, 130, 246, 0.35) !important;
+}
+
+.scp-cam-link-chip--neutral {
+    background-color: #f8fafc !important;
+    color: #334155 !important;
+    border: 1px solid #cbd5e1 !important;
+}
+
+.scp-cam-link-chip--neutral:hover {
+    background-color: #f1f5f9 !important;
+    border-color: #94a3b8 !important;
+}
+
+html.dark .scp-cam-link-chip--neutral,
+.dark .scp-cam-link-chip--neutral {
+    background-color: #1e293b !important;
+    color: #e2e8f0 !important;
+    border-color: #475569 !important;
+}
+
+.scp-cam-link-chip--ghost {
+    background-color: transparent !important;
+    color: #475569 !important;
+    border: 1px solid transparent !important;
+}
+
+.scp-cam-link-chip--ghost:hover {
+    background-color: #f1f5f9 !important;
+    color: #0f172a !important;
+}
+
+html.dark .scp-cam-link-chip--ghost,
+.dark .scp-cam-link-chip--ghost {
+    color: #cbd5e1 !important;
+}
+
+html.dark .scp-cam-link-chip--ghost:hover,
+.dark .scp-cam-link-chip--ghost:hover {
+    background-color: rgba(255, 255, 255, 0.08) !important;
+    color: #f8fafc !important;
 }
 
 /* Web Buttons (Not phone shutter) */
@@ -3577,9 +3764,400 @@ html.dark .scp-cam-select-device,
     text-align: center !important;
 }
 
+.scp-cam-saved-box[style*="display: none"],
+.scp-cam-photo-error[style*="display: none"],
+.scp-cam-inline-viewport[style*="display: none"],
+.scp-cam-inline-video[style*="display: none"],
+.scp-cam-preview-links[style*="display: none"],
+.scp-cam-inline-controls[style*="display: none"],
 .scp-cam-loading-overlay[style*="display: none"],
-.scp-cam-standby-box[style*="display: none"] {
+.scp-cam-standby-box[style*="display: none"],
+.scp-btn-cam-primary[style*="display: none"],
+.scp-btn-cam-secondary[style*="display: none"],
+.scp-btn-cam-danger[style*="display: none"],
+.scp-cam-link-chip[style*="display: none"],
+.scp-guide-panel[style*="display: none"],
+.scp-cam-wrapper [x-cloak],
+.scp-guide-root [x-cloak] {
     display: none !important;
+}
+
+/* Panduan PKL Page Styles */
+.scp-guide-root {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
+.scp-guide-hero {
+    background-color: #1e3a8a;
+    color: #ffffff;
+    border-radius: 1rem;
+    padding: 1.5rem;
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    gap: 1.25rem;
+    align-items: center;
+    border: 1px solid #1e40af;
+}
+
+.scp-guide-role-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.25rem 0.75rem;
+    border-radius: 9999px;
+    background-color: rgba(255, 255, 255, 0.16);
+    color: #ffffff;
+    font-size: 0.75rem;
+    font-weight: 600;
+    margin-bottom: 0.625rem;
+}
+
+.scp-guide-hero-title {
+    margin: 0 0 0.5rem 0;
+    font-size: 1.25rem;
+    font-weight: 700;
+    line-height: 1.3;
+    color: #ffffff;
+}
+
+.scp-guide-hero-desc {
+    margin: 0;
+    font-size: 0.875rem;
+    line-height: 1.55;
+    color: #e2e8f0;
+}
+
+.scp-guide-hero-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+}
+
+.scp-guide-meta-item {
+    background-color: rgba(15, 23, 42, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 0.75rem;
+    padding: 0.625rem 0.875rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+}
+
+.scp-guide-meta-label {
+    font-size: 0.75rem;
+    color: #cbd5e1;
+}
+
+.scp-guide-meta-value {
+    font-size: 0.875rem;
+    font-weight: 700;
+    color: #ffffff;
+}
+
+.scp-guide-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.scp-guide-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 44px;
+    padding: 0.5rem 1rem;
+    border-radius: 0.625rem;
+    border: 1px solid #cbd5e1;
+    background-color: #ffffff;
+    color: #334155;
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.scp-guide-tab:hover {
+    background-color: #f8fafc;
+    border-color: #94a3b8;
+    color: #0f172a;
+}
+
+.scp-guide-tab:focus-visible,
+.scp-guide-quick-btn:focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 2px;
+}
+
+.scp-guide-tab.is-active {
+    background-color: #1e3a8a;
+    border-color: #1e3a8a;
+    color: #ffffff;
+}
+
+html.dark .scp-guide-tab,
+.dark .scp-guide-tab {
+    background-color: #1e293b;
+    border-color: #334155;
+    color: #e2e8f0;
+}
+
+html.dark .scp-guide-tab:hover,
+.dark .scp-guide-tab:hover {
+    background-color: #334155;
+}
+
+html.dark .scp-guide-tab.is-active,
+.dark .scp-guide-tab.is-active {
+    background-color: #2563eb;
+    border-color: #2563eb;
+    color: #ffffff;
+}
+
+.scp-guide-tab-tag {
+    font-size: 0.6875rem;
+    font-weight: 700;
+    padding: 0.125rem 0.45rem;
+    border-radius: 9999px;
+    background-color: #dbeafe;
+    color: #1e3a8a;
+}
+
+.scp-guide-tab.is-active .scp-guide-tab-tag {
+    background-color: rgba(255, 255, 255, 0.22);
+    color: #ffffff;
+}
+
+.scp-guide-panel {
+    background-color: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 1rem;
+    padding: 1.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
+html.dark .scp-guide-panel,
+.dark .scp-guide-panel {
+    background-color: #0f172a;
+    border-color: #1e293b;
+}
+
+.scp-guide-panel-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+html.dark .scp-guide-panel-head,
+.dark .scp-guide-panel-head {
+    border-bottom-color: #1e293b;
+}
+
+.scp-guide-panel-title {
+    margin: 0 0 0.25rem 0;
+    font-size: 1.125rem;
+    font-weight: 700;
+    color: #0f172a;
+}
+
+html.dark .scp-guide-panel-title,
+.dark .scp-guide-panel-title {
+    color: #f8fafc;
+}
+
+.scp-guide-panel-sub {
+    margin: 0;
+    font-size: 0.875rem;
+    color: #475569;
+    line-height: 1.5;
+}
+
+html.dark .scp-guide-panel-sub,
+.dark .scp-guide-panel-sub {
+    color: #cbd5e1;
+}
+
+.scp-guide-quick-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.scp-guide-quick-btn {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    padding: 0.5rem 0.875rem;
+    border-radius: 0.5rem;
+    background-color: #eff6ff;
+    color: #1d4ed8;
+    border: 1px solid #bfdbfe;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.scp-guide-quick-btn:hover {
+    background-color: #dbeafe;
+    border-color: #93c5fd;
+}
+
+html.dark .scp-guide-quick-btn,
+.dark .scp-guide-quick-btn {
+    background-color: rgba(37, 99, 235, 0.18);
+    color: #93c5fd;
+    border-color: rgba(59, 130, 246, 0.35);
+}
+
+.scp-guide-steps {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+}
+
+.scp-guide-step-card {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.875rem;
+    padding: 1.125rem;
+    border-radius: 0.75rem;
+    background-color: #f8fafc;
+    border: 1px solid #e2e8f0;
+}
+
+html.dark .scp-guide-step-card,
+.dark .scp-guide-step-card {
+    background-color: #1e293b;
+    border-color: #334155;
+}
+
+.scp-guide-step-num {
+    flex-shrink: 0;
+    width: 32px;
+    height: 32px;
+    border-radius: 9999px;
+    background-color: #1e3a8a;
+    color: #ffffff;
+    font-size: 0.875rem;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+html.dark .scp-guide-step-num,
+.dark .scp-guide-step-num {
+    background-color: #2563eb;
+}
+
+.scp-guide-step-body h4 {
+    margin: 0 0 0.375rem 0;
+    font-size: 0.9375rem;
+    font-weight: 700;
+    color: #0f172a;
+    line-height: 1.35;
+}
+
+html.dark .scp-guide-step-body h4,
+.dark .scp-guide-step-body h4 {
+    color: #f8fafc;
+}
+
+.scp-guide-step-body p {
+    margin: 0;
+    font-size: 0.84375rem;
+    line-height: 1.6;
+    color: #334155;
+}
+
+html.dark .scp-guide-step-body p,
+.dark .scp-guide-step-body p {
+    color: #cbd5e1;
+}
+
+.scp-guide-callout-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+}
+
+.scp-guide-callout {
+    border-radius: 0.75rem;
+    padding: 1rem 1.125rem;
+    border: 1px solid #e2e8f0;
+}
+
+.scp-guide-callout--info {
+    background-color: #eff6ff;
+    border-color: #bfdbfe;
+    color: #1e3a8a;
+}
+
+html.dark .scp-guide-callout--info,
+.dark .scp-guide-callout--info {
+    background-color: rgba(30, 64, 175, 0.22);
+    border-color: rgba(96, 165, 250, 0.35);
+    color: #dbeafe;
+}
+
+.scp-guide-callout--warn {
+    background-color: #fefce8;
+    border-color: #fde047;
+    color: #713f12;
+}
+
+html.dark .scp-guide-callout--warn,
+.dark .scp-guide-callout--warn {
+    background-color: rgba(161, 98, 7, 0.22);
+    border-color: rgba(250, 204, 21, 0.35);
+    color: #fef3c7;
+}
+
+.scp-guide-callout h4 {
+    margin: 0 0 0.5rem 0;
+    font-size: 0.875rem;
+    font-weight: 700;
+}
+
+.scp-guide-callout ul {
+    margin: 0;
+    padding-left: 1.125rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+    font-size: 0.84375rem;
+    line-height: 1.55;
+}
+
+@media (max-width: 900px) {
+    .scp-guide-hero,
+    .scp-guide-steps,
+    .scp-guide-callout-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 640px) {
+    .scp-guide-hero,
+    .scp-guide-panel {
+        padding: 1.125rem;
+    }
+
+    .scp-guide-tab {
+        flex: 1 1 calc(50% - 0.5rem);
+        justify-content: center;
+    }
 }
 
 .scp-cam-spinner {

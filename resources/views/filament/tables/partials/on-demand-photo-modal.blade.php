@@ -34,14 +34,14 @@
     @endif
 
     @if($photoUrl)
-        <div class="flex items-center justify-between gap-3 flex-wrap pt-1">
+        <div class="scp-cam-preview-links" style="justify-content: space-between; margin-top: 0.75rem;">
             <a
                 href="{{ $photoUrl }}"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="inline-flex items-center gap-1.5 text-xs font-semibold text-primary-600 hover:text-primary-700 dark:text-primary-400 cursor-pointer"
+                class="scp-cam-link-chip scp-cam-link-chip--primary"
             >
-                <svg class="h-4 w-4" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                <svg class="h-4 w-4 shrink-0" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" />
                 </svg>
                 <span>Buka Ukuran Penuh</span>
@@ -50,9 +50,9 @@
             <a
                 href="{{ $downloadHref }}"
                 @if($downloadHref === $photoUrl) download="{{ $fileName }}" @endif
-                class="inline-flex items-center gap-1.5 rounded-lg bg-primary-600 hover:bg-primary-700 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition cursor-pointer"
+                class="scp-btn-cam-primary"
             >
-                <svg class="h-4 w-4" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                <svg class="h-4 w-4 shrink-0" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
                 </svg>
                 <span>{{ $isPdf ? 'Unduh PDF' : 'Simpan / Download Foto' }}</span>
