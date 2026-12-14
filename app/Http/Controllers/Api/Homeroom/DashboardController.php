@@ -23,9 +23,35 @@ class DashboardController extends Controller
 
     protected function getStudentIds(int $classroomId)
     {
-        return User::whereHas('role', fn ($q) => $q->where('name', 'siswa'))
-            ->whereHas('classrooms', fn ($q) => $q->where('classrooms.id', $classroomId))
-            ->pluck('id');
+        return $this->getStudentIdsForClassrooms([$classroomId]);
+    }
+
+    /**
+     * @param  \Illuminate\Support\Collection<int, int>|array<int, int>  $classroomIds
+     * @return \Illuminate\Support\Collection<int, int>
+     */
+    protected function getStudentIdsForClassrooms($classroomIds)
+    {
+        $ids = collect($classroomIds)->filter()->values();
+        if ($ids->isEmpty()) {
+            return collect();
+        }
+
+        return User::where(function ($query) {
+            $query->whereHas('role', fn ($q) => $q->whereIn('name', ['Siswa', 'siswa']))
+                ->orWhereHas('roles', fn ($q) => $q->whereIn('name', ['Siswa', 'siswa']));
+        })
+            ->where('status', 'Aktif')
+            ->where(function ($query) use ($ids) {
+                $query->whereHas('classrooms', fn ($q) => $q->whereIn('classrooms.id', $ids)->where('user_class.status', 'Aktif'))
+                    ->orWhere(function ($legacy) use ($ids) {
+                        $legacy->whereIn('classroom_id', $ids)
+                            ->whereDoesntHave('classrooms');
+                    });
+            })
+            ->pluck('id')
+            ->unique()
+            ->values();
     }
 
     public function classrooms(Request $request): JsonResponse
@@ -94,9 +120,7 @@ class DashboardController extends Controller
             $selectedClassroomId = $classroom?->id;
         } elseif ($isBK) {
             if ($teacherClassroomIds->isNotEmpty()) {
-                $studentsIds = User::whereHas('role', fn ($q) => $q->whereIn('name', ['Siswa', 'siswa']))
-                    ->whereHas('classrooms', fn ($q) => $q->whereIn('classrooms.id', $teacherClassroomIds))
-                    ->pluck('id');
+                $studentsIds = $this->getStudentIdsForClassrooms($teacherClassroomIds);
                 $classroomName = 'Semua Kelas Binaan';
             } else {
                 $studentsIds = collect();
@@ -111,34 +135,44 @@ class DashboardController extends Controller
             return $this->errorResponse('Anda Belum Ditugaskan Sebagai Wali Kelas / Guru BK', 403);
         }
 
-        $today = Carbon::today();
+        $today = Carbon::today('Asia/Jakarta');
 
-        $todayAttendances = Attendance::whereIn('student_id', $studentsIds)
-            ->whereDate('date', $today)
-            ->get();
+        $todayAttendances = $studentsIds->isNotEmpty()
+            ? Attendance::whereIn('student_id', $studentsIds)
+                ->whereDate('date', $today)
+                ->get()
+            : collect();
 
-        $hadir = $todayAttendances->where('status', 'Hadir')->count();
-        $izin = $todayAttendances->where('status', 'Izin')->count();
-        $sakit = $todayAttendances->where('status', 'Sakit')->count();
-        $alpa = $todayAttendances->where('status', 'Alpa')->count();
-        $totalStudents = $studentsIds->count();
-        $percentage = $totalStudents > 0 ? round(($hadir / $totalStudents) * 100, 1) : 0;
+        $hadir = $todayAttendances->where('status', 'Hadir')->unique('student_id')->count();
+        $izin = $todayAttendances->where('status', 'Izin')->unique('student_id')->count();
+        $sakit = $todayAttendances->where('status', 'Sakit')->unique('student_id')->count();
+        $alpa = $todayAttendances->where('status', 'Alpa')->unique('student_id')->count();
+        $totalStudents = $studentsIds->unique()->count();
+        $percentage = $totalStudents > 0 ? min(100.0, round(($hadir / $totalStudents) * 100, 1)) : 0;
 
-        $pendingLeaves = LeaveRequest::with('student')
+        $pendingLeaves = LeaveRequest::with(['student.classrooms', 'student.classroom'])
             ->whereIn('student_id', $studentsIds)
             ->where('status', 'Pending')
             ->latest()
             ->take(5)
             ->get()
-            ->map(fn (LeaveRequest $lr) => [
-                'id' => $lr->id,
-                'student_name' => $lr->student?->full_name,
-                'reason_type' => $lr->reason_type,
-                'description' => $lr->description,
-                'start_date' => $lr->start_date?->format('Y-m-d'),
-                'end_date' => $lr->end_date?->format('Y-m-d'),
-                'status' => $lr->status,
-            ]);
+            ->map(function (LeaveRequest $lr) {
+                $activeClass = $lr->student?->classrooms
+                    ?->first(fn ($c) => ($c->pivot?->status ?? 'Aktif') === 'Aktif')
+                    ?? $lr->student?->classrooms?->first();
+
+                return [
+                    'id' => $lr->id,
+                    'student_name' => $lr->student?->full_name,
+                    'identity_number' => $lr->student?->identity_number,
+                    'classroom' => $activeClass?->name ?? $lr->student?->classroom?->name,
+                    'reason_type' => $lr->reason_type,
+                    'description' => $lr->description,
+                    'start_date' => $lr->start_date?->format('Y-m-d'),
+                    'end_date' => $lr->end_date?->format('Y-m-d'),
+                    'status' => $lr->status,
+                ];
+            });
 
         $pendingCount = LeaveRequest::whereIn('student_id', $studentsIds)
             ->where('status', 'Pending')
