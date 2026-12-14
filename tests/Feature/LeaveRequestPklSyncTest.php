@@ -257,4 +257,45 @@ class LeaveRequestPklSyncTest extends TestCase
 
         $this->assertDatabaseCount('pkl_journals', 0);
     }
+
+    public function test_preexisting_pending_leave_is_recognized_on_dashboard_and_backfilled_by_command(): void
+    {
+        $ctx = $this->seedPklContext();
+        /** @var User $student */
+        $student = $ctx['student'];
+        /** @var User $admin */
+        $admin = $ctx['admin'];
+
+        // Simulasikan izin yang SUDAH dibuat siswa sebelum kode observer dideploy
+        $legacyLeave = LeaveRequest::withoutEvents(function () use ($student): LeaveRequest {
+            return LeaveRequest::create([
+                'student_id' => $student->id,
+                'submitted_by' => $student->id,
+                'start_date' => '2026-12-14',
+                'end_date' => '2026-12-14',
+                'reason_type' => 'Sakit',
+                'description' => 'Assalamualaikum, mohon maaf saya sakit',
+                'status' => 'Pending',
+            ]);
+        });
+
+        $this->assertDatabaseCount('pkl_journals', 0);
+
+        // 1. Bahkan sebelum backfill, Dashboard PKL sudah langsung menampilkan Sakit (bukan Belum Isi)
+        $this->actingAs($admin);
+        Livewire::test(PklMonitoring::class)
+            ->assertSee('Budi PKL')
+            ->assertSee('Sakit')
+            ->assertDontSeeHtml('scp-pct-danger');
+
+        // 2. Jalankan command sinkronisasi / backfill -> otomatis masuk ke Jurnal PKL
+        $this->artisan('pkl:sync-leave-requests')->assertSuccessful();
+
+        $this->assertDatabaseHas('pkl_journals', [
+            'student_id' => $student->id,
+            'leave_request_id' => $legacyLeave->id,
+            'status' => 'Sakit',
+            'validation_status' => 'pending',
+        ]);
+    }
 }

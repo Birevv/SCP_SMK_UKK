@@ -106,7 +106,7 @@ class LeaveRequestObserver
      * Sinkronisasi otomatis pengajuan Surat Izin / Sakit siswa PKL ke tabel `pkl_journals`
      * sehingga langsung tampil pada menu Jurnal PKL dan Dashboard PKL (PklMonitoring).
      */
-    private function syncPklJournals(LeaveRequest $leaveRequest): void
+    public function syncPklJournals(LeaveRequest $leaveRequest): void
     {
         if (! Schema::hasColumn('pkl_journals', 'leave_request_id')) {
             return;

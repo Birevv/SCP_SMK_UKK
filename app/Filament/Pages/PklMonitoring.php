@@ -229,16 +229,22 @@ class PklMonitoring extends Page implements HasForms
                 ->keyBy('student_id')
             : collect();
 
-        $todayApprovedLeaves = ! empty($studentIds)
+        $todayActiveLeaves = ! empty($studentIds)
             ? LeaveRequest::query()
                 ->whereIn('student_id', $studentIds)
-                ->where('status', 'Approved')
+                ->whereIn('status', ['Approved', 'Pending'])
                 ->whereDate('start_date', '<=', $date)
                 ->whereDate('end_date', '>=', $date)
-                ->get(['student_id', 'reason_type'])
-                ->mapWithKeys(fn (LeaveRequest $leave): array => [
-                    $leave->student_id => LeaveRequest::normalizeReasonType($leave->reason_type) === 'Sakit' ? 'Sakit' : 'Izin',
-                ])
+                ->orderByRaw("CASE WHEN status = 'Approved' THEN 0 ELSE 1 END")
+                ->orderByDesc('id')
+                ->get(['student_id', 'reason_type', 'status'])
+                ->groupBy('student_id')
+                ->map(function ($group): string {
+                    /** @var LeaveRequest $leave */
+                    $leave = $group->first();
+
+                    return LeaveRequest::normalizeReasonType($leave->reason_type) === 'Sakit' ? 'Sakit' : 'Izin';
+                })
             : collect();
 
         $totalCounts = ! empty($studentIds)
@@ -259,8 +265,8 @@ class PklMonitoring extends Page implements HasForms
 
             /** @var PklJournal|null $journal */
             $journal = $todayJournals->get($student->id);
-            $approvedLeaveStatus = $todayApprovedLeaves->get($student->id);
-            $hasFilled = $journal !== null || $approvedLeaveStatus !== null;
+            $activeLeaveStatus = $todayActiveLeaves->get($student->id);
+            $hasFilled = $journal !== null || $activeLeaveStatus !== null;
 
             if ($hasFilled) {
                 $filledCount++;
@@ -275,8 +281,8 @@ class PklMonitoring extends Page implements HasForms
 
             if ($journal) {
                 $dailyStatus = $pklService->resolveDailyJournalStatus($placement, $journal, $targetDate);
-            } elseif ($approvedLeaveStatus !== null) {
-                $dailyStatus = $pklService->resolveDailyJournalStatus($placement, null, $targetDate, $approvedLeaveStatus);
+            } elseif ($activeLeaveStatus !== null) {
+                $dailyStatus = $pklService->resolveDailyJournalStatus($placement, null, $targetDate, $activeLeaveStatus);
             } else {
                 $grade = $pklService->getStudentGrade($student) ?? 'none';
                 $cacheKey = $grade.'|'.($placement->academic_year_id ?? 'active').'|'.($placement->end_date?->toDateString() ?? 'none');
