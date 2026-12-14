@@ -28,7 +28,7 @@
         $dateLabel = $monitoring['date_label'];
     @endphp
 
-    <div class="space-y-6">
+    <div class="space-y-6" wire:poll.15s>
         {{-- 1. Filter Bar (Native Filament Form 4 Kolom) --}}
         <x-filament::section>
             <form wire:submit.prevent="$refresh" class="space-y-3">

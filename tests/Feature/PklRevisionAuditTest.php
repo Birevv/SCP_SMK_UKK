@@ -290,16 +290,27 @@ class PklRevisionAuditTest extends TestCase
             'description' => 'Keperluan keluarga',
             'status' => 'Approved',
         ]);
-        PklJournal::create([
-            'student_id' => $student->id,
-            'classroom_id' => $classroom->id,
-            'dudi_id' => $dudi->id,
-            'pkl_placement_id' => $placement->id,
-            'date' => '2026-12-16',
-            'status' => 'Izin',
-            'workplace_name' => $dudi->name,
-            'activity_description' => 'Izin acara keluarga',
-        ]);
+        $existingDec16 = PklJournal::where('student_id', $student->id)
+            ->whereDate('date', '2026-12-16')
+            ->first();
+        if ($existingDec16) {
+            $existingDec16->update([
+                'status' => 'Izin',
+                'workplace_name' => $dudi->name,
+                'activity_description' => 'Izin acara keluarga',
+            ]);
+        } else {
+            PklJournal::create([
+                'student_id' => $student->id,
+                'classroom_id' => $classroom->id,
+                'dudi_id' => $dudi->id,
+                'pkl_placement_id' => $placement->id,
+                'date' => '2026-12-16',
+                'status' => 'Izin',
+                'workplace_name' => $dudi->name,
+                'activity_description' => 'Izin acara keluarga',
+            ]);
+        }
 
         // Kamis 17 Des: tidak ada jurnal dan tidak ada izin (1 hari Tanpa Keterangan / Alpa)
         // Jumat 18 Des (hari ini): Izin via LeaveRequest Approved

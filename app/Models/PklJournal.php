@@ -23,6 +23,7 @@ class PklJournal extends Model
         'academic_event_id',
         'dudi_id',
         'pkl_placement_id',
+        'leave_request_id',
         'date',
         'status',
         'work_mode',
@@ -85,6 +86,11 @@ class PklJournal extends Model
     public function placement(): BelongsTo
     {
         return $this->belongsTo(PklPlacement::class, 'pkl_placement_id');
+    }
+
+    public function leaveRequest(): BelongsTo
+    {
+        return $this->belongsTo(LeaveRequest::class, 'leave_request_id');
     }
 
     public function validator(): BelongsTo

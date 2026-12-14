@@ -142,7 +142,10 @@ class StudentPklJournalController extends Controller
         }
 
         if ($request->hasFile('activity_photo')) {
-            if ($pklJournal->activity_photo && Storage::disk('public')->exists($pklJournal->activity_photo)) {
+            $isSharedLeaveAttachment = $pklJournal->leave_request_id !== null
+                && is_string($pklJournal->activity_photo)
+                && str_starts_with($pklJournal->activity_photo, 'leave_attachments/');
+            if (! $isSharedLeaveAttachment && $pklJournal->activity_photo && Storage::disk('public')->exists($pklJournal->activity_photo)) {
                 Storage::disk('public')->delete($pklJournal->activity_photo);
             }
             $data['activity_photo'] = $request->file('activity_photo')->store('pkl_journal_photos', 'public');

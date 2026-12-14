@@ -260,7 +260,7 @@ class PklMonitoring extends Page implements HasForms
             /** @var PklJournal|null $journal */
             $journal = $todayJournals->get($student->id);
             $approvedLeaveStatus = $todayApprovedLeaves->get($student->id);
-            $hasFilled = $journal !== null;
+            $hasFilled = $journal !== null || $approvedLeaveStatus !== null;
 
             if ($hasFilled) {
                 $filledCount++;

@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[ObservedBy(LeaveRequestObserver::class)]
 class LeaveRequest extends Model
@@ -85,5 +86,10 @@ class LeaveRequest extends Model
     public function verifiedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'verified_by');
+    }
+
+    public function pklJournals(): HasMany
+    {
+        return $this->hasMany(PklJournal::class, 'leave_request_id');
     }
 }
