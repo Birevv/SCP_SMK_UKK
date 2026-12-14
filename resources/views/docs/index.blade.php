@@ -74,7 +74,10 @@
                 {{-- BAGIAN 4: DOKUMENTASI OPERASIONAL (SOP) --}}
                 @include('docs.partials.sections.operational-sop')
 
-                {{-- BAGIAN 5: MODUL & FITUR TEKNIS --}}
+                {{-- BAGIAN 5: PANDUAN PENGGUNAAN PKL --}}
+                @include('docs.partials.sections.pkl-guide')
+
+                {{-- BAGIAN 6: MODUL & FITUR TEKNIS --}}
                 @include('docs.partials.sections.system-modules')
 
                 {{-- BAGIAN 6: REST API & MOBILE --}}

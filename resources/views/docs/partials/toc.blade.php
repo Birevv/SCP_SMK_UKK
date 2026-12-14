@@ -20,6 +20,9 @@
         <a href="#operational-sop" class="block py-1 text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-200 transition-colors">
             Dokumentasi Operasional
         </a>
+        <a href="#pkl-guide" class="block py-1 text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-200 transition-colors">
+            Panduan PKL
+        </a>
         <a href="#system-modules" class="block py-1 text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-200 transition-colors">
             Modul & Fitur Teknis
         </a>

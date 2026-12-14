@@ -146,7 +146,46 @@
             </ul>
         </div>
 
-        {{-- KELOMPOK 5: MODUL & FITUR TEKNIS --}}
+        {{-- KELOMPOK 5: PANDUAN PKL --}}
+        <div>
+            <div class="text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500 px-3 mb-1.5">
+                Panduan PKL
+            </div>
+            <ul class="space-y-1">
+                <li>
+                    <a href="#pkl-ringkasan" class="block px-3 py-1.5 rounded-lg text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors">
+                        Ringkasan &amp; Aturan Kunci
+                    </a>
+                </li>
+                <li>
+                    <a href="#pkl-siswa" class="block px-3 py-1.5 rounded-lg text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors">
+                        Panduan Siswa PKL
+                    </a>
+                </li>
+                <li>
+                    <a href="#pkl-dudi" class="block px-3 py-1.5 rounded-lg text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors">
+                        Panduan Pembimbing DUDI
+                    </a>
+                </li>
+                <li>
+                    <a href="#pkl-guru" class="block px-3 py-1.5 rounded-lg text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors">
+                        Panduan Guru Pembimbing
+                    </a>
+                </li>
+                <li>
+                    <a href="#pkl-admin" class="block px-3 py-1.5 rounded-lg text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors">
+                        Panduan Admin &amp; Waka
+                    </a>
+                </li>
+                <li>
+                    <a href="#pkl-kendala" class="block px-3 py-1.5 rounded-lg text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors">
+                        Kendala Umum PKL
+                    </a>
+                </li>
+            </ul>
+        </div>
+
+        {{-- KELOMPOK 6: MODUL & FITUR TEKNIS --}}
         <div>
             <div class="text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500 px-3 mb-1.5">
                 Modul & Fitur Teknis

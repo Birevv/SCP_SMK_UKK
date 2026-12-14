@@ -39,6 +39,11 @@ class DocsController extends Controller
                 'category' => 'Operational Guide',
                 'description' => 'Standar Operasional Prosedur (SOP) harian bagi Waka Kurikulum, Guru Mata Pelajaran, Wali Kelas & BK, Siswa/Orang Tua, serta prosedur pemeliharaan & troubleshooting.',
             ],
+            'pkl-guide' => [
+                'title' => 'Panduan Penggunaan Modul PKL',
+                'category' => 'Panduan PKL',
+                'description' => 'Panduan operasional PKL untuk Siswa PKL, Pembimbing Industri (DUDI), Guru Pembimbing PKL, serta Admin dan Waka Kurikulum pada panel web dan aplikasi SCP Mobile.',
+            ],
             'system-modules' => [
                 'title' => 'Modul & Fitur Teknis Sistem',
                 'category' => 'System Features',
