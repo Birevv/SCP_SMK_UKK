@@ -214,7 +214,7 @@
                             </div>
                             <div>
                                 <span class="text-xs text-ink-muted block">Tanggal Rilis</span>
-                                <span class="text-sm font-semibold text-ink mt-0.5 block">19 Nov 2026</span>
+                                <span class="text-sm font-semibold text-ink mt-0.5 block">{{ $apkReleasedAt ?? '14 Des 2026' }}</span>
                             </div>
                             <div>
                                 <span class="text-xs text-ink-muted block">Minimal Sistem</span>
@@ -418,9 +418,9 @@
                 {{-- Changelog Cards Container --}}
                 <div class="max-w-4xl mx-auto mt-10 space-y-6">
 
-                    {{-- Versi 1.1.0 (Versi Terbaru) --}}
+                    {{-- Versi 1.2.0 (Versi Terbaru) --}}
                     <div class="rounded-2xl bg-card border border-hairline-strong p-6 sm:p-9 shadow-sheet">
-                        
+
                         {{-- Header Rilis --}}
                         <div class="pb-5 border-b border-hairline flex flex-wrap items-center justify-between gap-3">
                             <div class="flex items-center gap-3">
@@ -429,7 +429,70 @@
                                     Versi Terbaru
                                 </span>
                             </div>
-                            <span class="text-xs text-ink-muted tabular-nums">Tanggal Rilis: 7 Desember 2026</span>
+                            <span class="text-xs text-ink-muted tabular-nums">Tanggal Rilis: 14 Desember 2026</span>
+                        </div>
+
+                        {{-- Tujuan Pembaruan --}}
+                        <div class="pt-6">
+                            <h4 class="text-xs font-bold text-ink uppercase tracking-wider">Tujuan Pembaruan:</h4>
+                            <p class="text-sm text-ink-secondary leading-relaxed mt-2">
+                                Meningkatkan keandalan sinkronisasi data antara aplikasi Mobile dan Web produksi, menambahkan unduhan foto terautentikasi, membatasi riwayat menjadi 5 entri per halaman agar tampilan tetap ringkas, serta menyinkronkan pengajuan Surat Izin/Sakit siswa PKL secara otomatis ke Jurnal PKL dan Dashboard PKL.
+                            </p>
+                        </div>
+
+                        {{-- Daftar Pembaruan --}}
+                        <div class="pt-6">
+                            <h4 class="text-xs font-bold text-ink uppercase tracking-wider mb-3">Pembaruan &amp; Perbaikan:</h4>
+                            <ul class="space-y-3 text-sm text-ink-secondary">
+                                <li class="flex items-start gap-3">
+                                    <span class="w-5 h-5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 mt-0.5">
+                                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="m4.5 12.75 6 6 9-13.5" />
+                                        </svg>
+                                    </span>
+                                    <span><strong>Unduh Foto Terautentikasi &amp; Kompatibel Produksi:</strong> Pengambilan bukti foto jurnal dan perizinan kini melalui endpoint terautentikasi <code>/api/media</code> dengan dukungan HTTPS otomatis sehingga bebas kendala akses pada server produksi.</span>
+                                </li>
+                                <li class="flex items-start gap-3">
+                                    <span class="w-5 h-5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 mt-0.5">
+                                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="m4.5 12.75 6 6 9-13.5" />
+                                        </svg>
+                                    </span>
+                                    <span><strong>Pagination 5 Data per Halaman di Semua Riwayat:</strong> Seluruh layar riwayat Mobile (Jurnal PKL, Jurnal Mengajar, Kehadiran, dan Perizinan) kini dilengkapi navigasi halaman agar tidak memanjang ke bawah.</span>
+                                </li>
+                                <li class="flex items-start gap-3">
+                                    <span class="w-5 h-5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 mt-0.5">
+                                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="m4.5 12.75 6 6 9-13.5" />
+                                        </svg>
+                                    </span>
+                                    <span><strong>Sinkronisasi Otomatis Izin ke Jurnal &amp; Dashboard PKL:</strong> Pengajuan Surat Izin / Sakit siswa PKL langsung tercatat pada Jurnal PKL dan Dashboard PKL beserta pembaruan status saat disetujui atau ditolak.</span>
+                                </li>
+                                <li class="flex items-start gap-3">
+                                    <span class="w-5 h-5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 mt-0.5">
+                                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="m4.5 12.75 6 6 9-13.5" />
+                                        </svg>
+                                    </span>
+                                    <span><strong>Audit Keandalan Mobile &amp; Panel Web:</strong> Perbaikan isolasi data Wali Kelas/Guru BK, sinkronisasi jadwal &amp; putaran aktif, pesan validasi yang spesifik, serta pemulihan kamera realtime setelah hapus/ambil ulang foto.</span>
+                                </li>
+                            </ul>
+                        </div>
+
+                    </div>
+
+                    {{-- Versi 1.1.0 (Rilis Sebelumnya) --}}
+                    <div class="rounded-2xl bg-card border border-hairline p-6 sm:p-8 opacity-90 transition-opacity hover:opacity-100">
+                        
+                        {{-- Header Rilis --}}
+                        <div class="pb-4 border-b border-hairline flex flex-wrap items-center justify-between gap-3">
+                            <div class="flex items-center gap-3">
+                                <h3 class="text-base sm:text-lg font-bold text-ink">Changelog SCP — Versi 1.1.0</h3>
+                                <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                                    Rilis Sebelumnya
+                                </span>
+                            </div>
+                            <span class="text-xs text-ink-muted tabular-nums">7 Desember 2026</span>
                         </div>
 
                         {{-- Tujuan Pembaruan --}}

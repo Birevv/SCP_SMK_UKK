@@ -16,12 +16,14 @@ class DownloadPageTest extends TestCase
 
         $loginUrl = Filament::getPanel('admin')->getLoginUrl();
 
+        $apkVersion = (string) config('scp.mobile_apk_version');
+
         $response->assertOk();
         $response->assertSee('School Class Progress');
         $response->assertSee('SMK Negeri 1 Bantul');
         $response->assertSee('Unduh Langsung');
         $response->assertSee('Aplikasi SCP');
-        $response->assertSee('Download SCP v1.0.2 (.apk)');
+        $response->assertSee("Download SCP v{$apkVersion} (.apk)");
         $response->assertSee('Lihat Changelog');
         $response->assertSee('Versi Aplikasi');
         $response->assertSee('Tanggal Rilis');
@@ -31,6 +33,8 @@ class DownloadPageTest extends TestCase
         $response->assertSee('Izinkan Instalasi');
         $response->assertSee('Pasang & Masuk');
         $response->assertSee('Riwayat Pembaruan');
+        $response->assertSee("Changelog SCP: Versi {$apkVersion}");
+        $response->assertSee('Changelog SCP — Versi 1.1.0');
         $response->assertSee('Changelog SCP — Versi 1.0.2');
         $response->assertSee('Changelog SCP — Versi 1.0.1');
         $response->assertSee('Changelog SCP — Versi 1.0.0');
