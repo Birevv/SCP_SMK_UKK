@@ -23,6 +23,7 @@ class LeaveRequestsTable
     public static function configure(Table $table): Table
     {
         return $table
+            ->poll('15s')
             ->columns([
                 TextColumn::make('student.full_name')
                     ->searchable()

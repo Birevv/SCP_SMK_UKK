@@ -23,6 +23,7 @@ class JournalsTable
     public static function configure(Table $table): Table
     {
         return $table
+            ->poll('15s')
             ->defaultSort('date', 'desc')
             ->columns([
                 TextColumn::make('date')

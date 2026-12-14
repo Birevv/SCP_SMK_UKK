@@ -1,4 +1,5 @@
 <x-filament-widgets::widget>
+    <div wire:poll.15s>
     @if (! empty($pklWindow['is_active']) && ! empty($pklWindow['pending_dates']))
         <div class="scp-alert-container">
             <div class="scp-alert-header">
@@ -56,4 +57,5 @@
             </div>
         </div>
     @endif
+    </div>
 </x-filament-widgets::widget>

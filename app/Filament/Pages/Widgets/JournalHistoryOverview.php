@@ -14,6 +14,8 @@ use Illuminate\Support\Facades\Auth;
 
 class JournalHistoryOverview extends BaseWidget
 {
+    protected ?string $pollingInterval = '15s';
+
     public static function canView(): bool
     {
         return JournalHistory::canAccess();

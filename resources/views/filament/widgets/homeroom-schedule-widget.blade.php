@@ -16,6 +16,7 @@
             Pantau jadwal pelajaran dan keterisian jurnal mengajar guru untuk kelas binaan Anda.
         </x-slot>
 
+        <div wire:poll.15s>
         {{-- Filter Bar --}}
         <div class="flex flex-wrap items-center justify-between gap-3 mb-5 pb-3 border-b border-gray-200 dark:border-gray-800">
             {{-- Filter Tingkat Kelas --}}
@@ -215,5 +216,6 @@
                 @endforeach
             </div>
         @endif
+        </div>
     </x-filament::section>
 </x-filament-widgets::widget>

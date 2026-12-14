@@ -21,6 +21,8 @@ class StatsOverviewWidget extends BaseWidget
 {
     protected static ?int $sort = 1;
 
+    protected ?string $pollingInterval = '15s';
+
     public static function canView(): bool
     {
         /** @var User|null $user */

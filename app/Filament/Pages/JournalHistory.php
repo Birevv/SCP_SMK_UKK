@@ -113,6 +113,7 @@ class JournalHistory extends Page implements HasForms, HasTable
 
         return $table
             ->query($query)
+            ->poll('15s')
             ->defaultSort('date', 'desc')
             ->columns([
                 TextColumn::make('date')

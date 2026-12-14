@@ -140,6 +140,7 @@
     </style>
 
     <x-filament::section>
+        <div wire:poll.15s>
         <div class="dudi-widget-header">
             <div>
                 <h2 class="dudi-widget-title">
@@ -230,5 +231,6 @@
                 Belum ada peserta didik yang ditempatkan di instansi DUDI Anda.
             </div>
         @endif
+        </div>
     </x-filament::section>
 </x-filament-widgets::widget>

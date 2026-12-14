@@ -1,4 +1,5 @@
 <x-filament-widgets::widget>
+    <div wire:poll.15s>
     @if (isset($stats) && $stats !== null)
         <div class="space-y-6">
 
@@ -454,4 +455,5 @@
             </div>
         </x-filament::section>
     @endif
+    </div>
 </x-filament-widgets::widget>

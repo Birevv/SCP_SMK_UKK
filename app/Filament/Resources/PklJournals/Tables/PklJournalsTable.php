@@ -33,6 +33,7 @@ class PklJournalsTable
         $isStudent = $user && ($user->hasRole('Siswa') || $user->role?->name === 'Siswa');
 
         return $table
+            ->poll('15s')
             ->defaultSort('date', 'desc')
             ->columns([
                 TextColumn::make('date')

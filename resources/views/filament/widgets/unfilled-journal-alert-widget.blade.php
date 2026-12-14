@@ -1,4 +1,5 @@
 <x-filament-widgets::widget>
+    <div wire:poll.15s>
     @if ($unfilledSchedules->isNotEmpty())
         <div class="scp-alert-container">
             
@@ -72,4 +73,5 @@
 
         </div>
     @endif
+    </div>
 </x-filament-widgets::widget>
