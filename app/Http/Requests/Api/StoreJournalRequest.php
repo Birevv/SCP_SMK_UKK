@@ -130,7 +130,7 @@ class StoreJournalRequest extends FormRequest
             ],
             'teaching_material' => ['required', 'string', 'max:1000'],
             'notes' => ['required', 'string', 'max:500'],
-            'activity_photo' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png', 'max:3072'],
+            'activity_photo' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png', 'max:5120'],
             'attendances' => ['required', 'array', 'min:1'],
             'attendances.*.student_id' => ['required', 'integer', 'exists:users,id'],
             'attendances.*.status' => ['required', 'in:Hadir,Izin,Sakit,Alpa'],
@@ -142,6 +142,14 @@ class StoreJournalRequest extends FormRequest
     {
         return [
             'schedule_id.unique' => 'Jurnal untuk jadwal mengajar ini pada tanggal yang dipilih sudah pernah diisi. Setiap jadwal hanya dapat diisi 1 kali per tanggal pembelajaran.',
+            'teaching_material.required' => 'Materi pembelajaran tidak boleh kosong.',
+            'activity_photo.required' => 'Bukti foto kegiatan pembelajaran wajib diunggah.',
+            'activity_photo.image' => 'Bukti foto kegiatan harus berupa file gambar.',
+            'activity_photo.mimes' => 'Format foto kegiatan harus JPG, JPEG, atau PNG.',
+            'activity_photo.max' => 'Ukuran foto kegiatan maksimal 5 MB.',
+            'attendances.required' => 'Daftar presensi siswa tidak boleh kosong.',
+            'attendances.min' => 'Minimal terdapat 1 siswa dalam daftar presensi.',
+            'attendances.*.status.in' => 'Status kehadiran harus Hadir, Izin, Sakit, atau Alpa.',
         ];
     }
 
