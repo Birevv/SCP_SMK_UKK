@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\ForgotPasswordOtpController;
 use App\Http\Controllers\Api\Homeroom\DashboardController as HomeroomDashboardController;
 use App\Http\Controllers\Api\Homeroom\LeaveRequestController as HomeroomLeaveRequestController;
 use App\Http\Controllers\Api\Homeroom\StudentController as HomeroomStudentController;
+use App\Http\Controllers\Api\MediaController;
 use App\Http\Controllers\Api\ReferenceController;
 use App\Http\Controllers\Api\StudentApiController;
 use App\Http\Controllers\Api\StudentPklJournalController;
@@ -33,6 +34,10 @@ Route::middleware([EnforceSanctumIdleTimeout::class, 'auth:sanctum'])->group(fun
     // Reverse Geocoding untuk keterangan alamat lokasi pada watermark foto mobile
     Route::get('/reverse-geocode', [JournalPhotoUploadController::class, 'reverseGeocode'])
         ->middleware(['throttle:60,1']);
+
+    // Streaming media/foto terautentikasi untuk Mobile & Flutter Web (CORS + bebas ketergantungan symlink)
+    Route::get('/media/{path}', [MediaController::class, 'show'])
+        ->where('path', '.*');
 
     // Reference Data (Untuk Dropdown Form - Semua role bisa akses)
     Route::prefix('references')->group(function () {

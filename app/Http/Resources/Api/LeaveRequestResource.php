@@ -42,7 +42,7 @@ class LeaveRequestResource extends JsonResource
             'end_date' => $this->end_date?->format('Y-m-d'),
             'leave_time' => $this->leave_time ? substr((string) $this->leave_time, 0, 5) : null,
             'description' => $this->description,
-            'attachment_url' => $this->attachment_photo ? Storage::url($this->attachment_photo) : null,
+            'attachment_url' => $this->attachment_photo ? Storage::disk('public')->url($this->attachment_photo) : null,
             'status' => $this->status,
             'rejection_note' => $this->rejection_note,
             'verified_by' => $this->verifiedBy?->full_name,

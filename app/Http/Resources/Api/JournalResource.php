@@ -35,7 +35,7 @@ class JournalResource extends JsonResource
             'cycle_type' => $this->schedule?->cycle_type,
             'teaching_material' => $this->teaching_material,
             'notes' => $this->notes,
-            'activity_photo_url' => $this->activity_photo ? Storage::url($this->activity_photo) : null,
+            'activity_photo_url' => $this->activity_photo ? Storage::disk('public')->url($this->activity_photo) : null,
             'attendance_count' => $this->attendances_count ?? $this->attendances->count(),
             'present_count' => $this->attendances->where('status', 'Hadir')->count(),
             'permission_count' => $this->attendances->where('status', 'Izin')->count(),
