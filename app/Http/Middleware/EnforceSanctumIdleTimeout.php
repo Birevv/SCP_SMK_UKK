@@ -19,16 +19,19 @@ class EnforceSanctumIdleTimeout
             $token = $bearer ? PersonalAccessToken::findToken($bearer) : null;
 
             if ($token instanceof PersonalAccessToken) {
-                $lastActive = $token->last_used_at ?? $token->created_at;
+                $isRemembered = in_array('remember', $token->abilities ?? [], true);
+                if (! $isRemembered) {
+                    $lastActive = $token->last_used_at ?? $token->created_at;
 
-                if ($lastActive && Carbon::parse($lastActive)->addMinutes($timeoutMinutes)->isPast()) {
-                    $token->delete();
+                    if ($lastActive && Carbon::parse($lastActive)->addMinutes($timeoutMinutes)->isPast()) {
+                        $token->delete();
 
-                    return response()->json([
-                        'success' => false,
-                        'message' => 'Sesi Anda telah berakhir karena tidak ada aktivitas. Silakan login kembali.',
-                        'session_expired' => true,
-                    ], 401);
+                        return response()->json([
+                            'success' => false,
+                            'message' => 'Sesi Anda telah berakhir karena tidak ada aktivitas. Silakan login kembali.',
+                            'session_expired' => true,
+                        ], 401);
+                    }
                 }
             }
         }

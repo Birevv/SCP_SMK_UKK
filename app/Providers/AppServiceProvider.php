@@ -11,6 +11,8 @@ use Filament\Actions\RestoreAction;
 use Illuminate\Foundation\Console\ServeCommand;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
+use Laravel\Sanctum\PersonalAccessToken;
+use Laravel\Sanctum\Sanctum;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -50,6 +52,16 @@ class AppServiceProvider extends ServiceProvider
         // Super Admin memiliki akses penuh ke seluruh gate & abilities
         Gate::before(function ($user, $ability) {
             return ($user->hasRole('Super Admin') || $user->role?->name === 'Super Admin') ? true : null;
+        });
+
+        // Token mobile dengan opsi "Ingat Saya" mengikuti expires_at (mis. 30 hari),
+        // bukan batas global sanctum.expiration (60 menit).
+        Sanctum::authenticateAccessTokensUsing(function (PersonalAccessToken $accessToken, bool $isValid): bool {
+            if (! $isValid && in_array('remember', $accessToken->abilities ?? [], true)) {
+                return $accessToken->expires_at !== null && ! $accessToken->expires_at->isPast();
+            }
+
+            return $isValid;
         });
 
         // Konfigurasi konfirmasi global untuk aksi-aksi CRUD Filament

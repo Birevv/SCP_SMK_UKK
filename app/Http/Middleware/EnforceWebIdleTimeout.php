@@ -14,11 +14,15 @@ class EnforceWebIdleTimeout
     public function handle(Request $request, Closure $next): Response
     {
         if (Auth::check() && $request->hasSession()) {
+            $webGuard = Auth::guard('web');
+            $isRemembered = $webGuard->viaRemember()
+                || (method_exists($webGuard, 'getRecallerName') && $request->cookies->has($webGuard->getRecallerName()));
+
             $timeoutMinutes = max(5, (int) env('WEB_IDLE_TIMEOUT', 60));
             $lastActivity = $request->session()->get('last_activity_at');
             $nowTimestamp = now()->timestamp;
 
-            if ($lastActivity !== null && ($nowTimestamp - (int) $lastActivity) > ($timeoutMinutes * 60)) {
+            if (! $isRemembered && $lastActivity !== null && ($nowTimestamp - (int) $lastActivity) > ($timeoutMinutes * 60)) {
                 Auth::guard('web')->logout();
                 $request->session()->invalidate();
                 $request->session()->regenerateToken();

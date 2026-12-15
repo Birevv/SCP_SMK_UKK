@@ -42,11 +42,23 @@ class AuthController extends Controller
             return $this->errorResponse("Akun Anda berstatus {$user->status}. Hak akses telah dinonaktifkan.", 403);
         }
 
-        $token = $user->createToken('mobile-app')->plainTextToken;
+        $rememberMe = (bool) ($credentials['remember_me'] ?? false);
+
+        if ($rememberMe) {
+            $rememberDays = max(1, (int) config('sanctum.remember_expiration_days', 30));
+            $token = $user->createToken(
+                'mobile-app-remember',
+                ['*', 'remember'],
+                now()->addDays($rememberDays)
+            )->plainTextToken;
+        } else {
+            $token = $user->createToken('mobile-app', ['*'])->plainTextToken;
+        }
 
         return $this->successResponse([
             'token' => $token,
             'token_type' => 'Bearer',
+            'remember_me' => $rememberMe,
             'user' => new UserResource($user),
         ], 'Login Berhasil');
     }

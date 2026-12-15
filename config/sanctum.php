@@ -54,6 +54,8 @@ return [
 
     'idle_timeout' => (int) env('SANCTUM_IDLE_TIMEOUT', 60),
 
+    'remember_expiration_days' => (int) env('SANCTUM_REMEMBER_EXPIRATION_DAYS', 30),
+
     /*
     |--------------------------------------------------------------------------
     | Token Prefix

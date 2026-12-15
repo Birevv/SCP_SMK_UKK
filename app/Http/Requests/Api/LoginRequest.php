@@ -31,6 +31,7 @@ class LoginRequest extends FormRequest
             'identity_number' => ['required_without_all:login,username,nisn', 'nullable', 'string'],
             'username' => ['required_without_all:login,nisn,identity_number', 'nullable', 'string'],
             'password' => ['required', 'string'],
+            'remember_me' => ['sometimes', 'boolean'],
         ];
     }
 
