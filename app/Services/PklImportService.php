@@ -23,6 +23,26 @@ class PklImportService
     /** @var Collection<int, User>|null */
     protected ?Collection $cachedTeachers = null;
 
+    /** @var array<string, mixed>|null */
+    protected ?array $studentIndex = null;
+
+    /** @var array<string, mixed>|null */
+    protected ?array $teacherIndex = null;
+
+    /** @var array<string, User|false> */
+    protected array $studentLookupMemo = [];
+
+    /** @var array<string, User|false> */
+    protected array $teacherLookupMemo = [];
+
+    /** @var array<string, Dudi> */
+    protected array $dudiByCode = [];
+
+    /** @var array<string, Dudi> */
+    protected array $dudiByLowerName = [];
+
+    protected bool $dudiCacheLoaded = false;
+
     public function __construct(
         protected DudiAccountService $dudiAccountService
     ) {}
@@ -50,8 +70,17 @@ class PklImportService
         ?int $academicYearId = null,
         bool $autoGenerateIndustryAccounts = true
     ): array {
+        @set_time_limit(300);
+
         $this->cachedStudents = null;
         $this->cachedTeachers = null;
+        $this->studentIndex = null;
+        $this->teacherIndex = null;
+        $this->studentLookupMemo = [];
+        $this->teacherLookupMemo = [];
+        $this->dudiByCode = [];
+        $this->dudiByLowerName = [];
+        $this->dudiCacheLoaded = false;
 
         $rows = $this->readNativeTabularRows($filePath);
         $resolvedYearId = $academicYearId ?? AcademicYear::getActiveId();
@@ -76,6 +105,13 @@ class PklImportService
         $expandedEntries = $this->expandWideRows($rows);
 
         DB::transaction(function () use ($expandedEntries, $resolvedYearId, $autoGenerateIndustryAccounts, &$summary): void {
+            $this->preloadDudis();
+            $activePlacementsByStudent = PklPlacement::query()
+                ->when($resolvedYearId, fn ($q) => $q->where('academic_year_id', $resolvedYearId))
+                ->where('status', 'Aktif')
+                ->get()
+                ->keyBy('student_id');
+
             $carrySectionId = null;
             $carryDudiName = null;
             $carryDudiCode = null;
@@ -86,6 +122,7 @@ class PklImportService
             /** @var Dudi|null $lastDudi */
             $lastDudi = null;
             $countedDudiIds = [];
+            $ensuredMentorDudiIds = [];
 
             foreach ($expandedEntries as $rowEntry) {
                 $rowNum = $rowEntry['row_number'];
@@ -102,6 +139,10 @@ class PklImportService
                     $carryContactPerson = null;
                     $carryDudiPhone = null;
                     $lastDudi = null;
+                }
+
+                if ($this->isSummaryOrFooterRow($data)) {
+                    continue;
                 }
 
                 $studentKey = $this->resolveField($data, 'student');
@@ -124,8 +165,18 @@ class PklImportService
                 }
 
                 [$parsedCpName, $parsedCpPhone] = $this->splitContactAndPhone($rawContactPerson);
-                if (! $rawDudiPhone && $parsedCpPhone) {
+                [$phoneColName, $phoneColNumber] = $this->splitContactAndPhone($rawDudiPhone);
+
+                if ($phoneColNumber !== null) {
+                    $rawDudiPhone = $phoneColNumber;
+                } elseif (! $rawDudiPhone && $parsedCpPhone) {
                     $rawDudiPhone = $parsedCpPhone;
+                } elseif ($rawDudiPhone !== null && $this->normalizePhone($rawDudiPhone) === null && $parsedCpPhone) {
+                    $rawDudiPhone = $parsedCpPhone;
+                }
+
+                if ($parsedCpName === null && $phoneColName !== null) {
+                    $parsedCpName = $phoneColName;
                 }
 
                 if ($rawDudiName !== null) {
@@ -202,7 +253,8 @@ class PklImportService
                     }
                 }
 
-                if ($autoGenerateIndustryAccounts) {
+                if ($autoGenerateIndustryAccounts && ! isset($ensuredMentorDudiIds[$dudi->id])) {
+                    $ensuredMentorDudiIds[$dudi->id] = true;
                     $accResult = $this->dudiAccountService->ensureIndustryMentorAccount($dudi, $contactPerson);
                     if ($accResult['created']) {
                         $summary['generated_accounts'][] = [
@@ -251,10 +303,8 @@ class PklImportService
                     continue;
                 }
 
-                $existingPlacement = PklPlacement::where('student_id', $student->id)
-                    ->when($resolvedYearId, fn ($q) => $q->where('academic_year_id', $resolvedYearId))
-                    ->where('status', 'Aktif')
-                    ->first();
+                /** @var PklPlacement|null $existingPlacement */
+                $existingPlacement = $activePlacementsByStudent->get($student->id);
 
                 $payload = [
                     'dudi_id' => $dudi->id,
@@ -270,9 +320,10 @@ class PklImportService
                     $existingPlacement->update($payload);
                     $summary['updated_placements']++;
                 } else {
-                    PklPlacement::create(array_merge([
+                    $createdPlacement = PklPlacement::create(array_merge([
                         'student_id' => $student->id,
                     ], $payload));
+                    $activePlacementsByStudent->put($student->id, $createdPlacement);
                     $summary['created_placements']++;
                 }
             }
@@ -376,6 +427,21 @@ class PklImportService
         return $expanded;
     }
 
+    protected function preloadDudis(): void
+    {
+        if ($this->dudiCacheLoaded) {
+            return;
+        }
+
+        $this->dudiCacheLoaded = true;
+        foreach (Dudi::all() as $existing) {
+            if ($existing->code) {
+                $this->dudiByCode[$existing->code] = $existing;
+            }
+            $this->dudiByLowerName[mb_strtolower(trim((string) $existing->name))] = $existing;
+        }
+    }
+
     /**
      * @return array{0: Dudi, 1: bool}
      */
@@ -386,27 +452,41 @@ class PklImportService
         ?string $phone,
         ?string $contactPerson
     ): array {
+        $this->preloadDudis();
+
         $dudi = null;
         $cleanName = Str::limit(trim($name), 150, '');
+        $lowerName = mb_strtolower($cleanName);
 
-        if ($code) {
-            $dudi = Dudi::where('code', $code)->first();
+        if ($code && isset($this->dudiByCode[$code])) {
+            $dudi = $this->dudiByCode[$code];
         }
 
-        if (! $dudi) {
-            $dudi = Dudi::whereRaw('LOWER(name) = ?', [mb_strtolower($cleanName)])->first();
+        if (! $dudi && isset($this->dudiByLowerName[$lowerName])) {
+            $dudi = $this->dudiByLowerName[$lowerName];
         }
 
         if ($dudi) {
+            $existingContact = $this->cleanCellValue($dudi->contact_person);
+            $resolvedContact = $contactPerson ?: ($existingContact ?: 'Admin');
+
             $updates = array_filter([
                 'code' => $code ?: $dudi->code,
                 'name' => $cleanName,
                 'address' => $address ?: $dudi->address,
                 'phone' => $phone ?: $dudi->phone,
-                'contact_person' => $contactPerson ?: $dudi->contact_person,
+                'contact_person' => $resolvedContact,
             ], fn ($v) => $v !== null);
 
-            $dudi->update($updates);
+            $dudi->fill($updates);
+            if ($dudi->isDirty()) {
+                $dudi->save();
+            }
+
+            if ($dudi->code) {
+                $this->dudiByCode[$dudi->code] = $dudi;
+            }
+            $this->dudiByLowerName[mb_strtolower(trim((string) $dudi->name))] = $dudi;
 
             return [$dudi, false];
         }
@@ -416,9 +496,14 @@ class PklImportService
             'name' => $cleanName,
             'address' => $address,
             'phone' => $phone,
-            'contact_person' => $contactPerson,
+            'contact_person' => $contactPerson ?: 'Admin',
             'is_active' => true,
         ]);
+
+        if ($dudi->code) {
+            $this->dudiByCode[$dudi->code] = $dudi;
+        }
+        $this->dudiByLowerName[$lowerName] = $dudi;
 
         return [$dudi, true];
     }
@@ -446,76 +531,172 @@ class PklImportService
         return $this->cachedTeachers;
     }
 
+    /**
+     * @return array<string, mixed>
+     */
+    protected function getStudentIndex(): array
+    {
+        if ($this->studentIndex !== null) {
+            return $this->studentIndex;
+        }
+
+        $byUsername = [];
+        $byIdentity = [];
+        $byLowerName = [];
+        $byCompactName = [];
+        $byClass = [];
+        $all = [];
+
+        foreach ($this->getCachedStudents() as $u) {
+            $byUsername[(string) $u->username] = $u;
+            if ($u->identity_number !== null && $u->identity_number !== '') {
+                $byIdentity[(string) $u->identity_number] = $u;
+            }
+
+            $lowerName = mb_strtolower(trim((string) $u->full_name));
+            if ($lowerName !== '' && ! isset($byLowerName[$lowerName])) {
+                $byLowerName[$lowerName] = $u;
+            }
+
+            $compactName = $this->compactAlphaNum((string) $u->full_name);
+            if ($compactName !== '' && ! isset($byCompactName[$compactName])) {
+                $byCompactName[$compactName] = $u;
+            }
+
+            $entry = ['user' => $u, 'compact' => $compactName, 'len' => strlen($compactName)];
+            $all[] = $entry;
+
+            if ($u->classroom) {
+                $normClass = $this->compactAlphaNum((string) $u->classroom->name);
+                if ($normClass !== '') {
+                    $byClass[$normClass][] = $entry;
+                }
+            }
+        }
+
+        return $this->studentIndex = [
+            'by_username' => $byUsername,
+            'by_identity' => $byIdentity,
+            'by_lower_name' => $byLowerName,
+            'by_compact_name' => $byCompactName,
+            'by_class' => $byClass,
+            'all' => $all,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function getTeacherIndex(): array
+    {
+        if ($this->teacherIndex !== null) {
+            return $this->teacherIndex;
+        }
+
+        $byUsername = [];
+        $byIdentity = [];
+        $byLowerName = [];
+        $byBaseLower = [];
+        $all = [];
+
+        foreach ($this->getCachedTeachers() as $t) {
+            $byUsername[(string) $t->username] = $t;
+            if ($t->identity_number !== null && $t->identity_number !== '') {
+                $byIdentity[(string) $t->identity_number] = $t;
+            }
+
+            $lowerName = mb_strtolower(trim((string) $t->full_name));
+            if ($lowerName !== '' && ! isset($byLowerName[$lowerName])) {
+                $byLowerName[$lowerName] = $t;
+            }
+
+            $baseCandidate = $this->stripAcademicTitles((string) $t->full_name);
+            $baseLower = mb_strtolower($baseCandidate);
+            if ($baseLower !== '' && ! isset($byBaseLower[$baseLower])) {
+                $byBaseLower[$baseLower] = $t;
+            }
+
+            $baseCompact = $this->compactAlphaNum($baseCandidate);
+            $all[] = ['user' => $t, 'compact' => $baseCompact, 'len' => strlen($baseCompact)];
+        }
+
+        return $this->teacherIndex = [
+            'by_username' => $byUsername,
+            'by_identity' => $byIdentity,
+            'by_lower_name' => $byLowerName,
+            'by_base_lower' => $byBaseLower,
+            'all' => $all,
+        ];
+    }
+
     protected function findStudent(string $key, ?string $className = null): ?User
     {
         $normalized = preg_replace('/\s+/', ' ', trim($key)) ?? trim($key);
         $lower = mb_strtolower($normalized);
         $compact = $this->compactAlphaNum($normalized);
+        $normClass = ($className !== null && trim($className) !== '') ? $this->compactAlphaNum($className) : '';
+        $memoKey = $lower.'|'.$normClass;
 
-        $allStudents = $this->getCachedStudents();
-
-        // 1. Exact match username / NIS / full_name
-        $exact = $allStudents->first(function (User $u) use ($normalized, $lower) {
-            return $u->username === $normalized
-                || ($u->identity_number !== null && $u->identity_number === $normalized)
-                || mb_strtolower(trim((string) $u->full_name)) === $lower;
-        });
-
-        if ($exact) {
-            return $exact;
+        if (array_key_exists($memoKey, $this->studentLookupMemo)) {
+            return $this->studentLookupMemo[$memoKey] ?: null;
         }
 
-        // 2. Match tanpa spasi & tanda baca (misal "alfarauq" vs "al farauq", apostrof berbeda)
-        $compactMatch = $allStudents->first(function (User $u) use ($compact) {
-            return $compact !== '' && $this->compactAlphaNum((string) $u->full_name) === $compact;
-        });
+        $index = $this->getStudentIndex();
 
-        if ($compactMatch) {
-            return $compactMatch;
+        // 1. Exact O(1) match username / NIS / full_name
+        $found = $index['by_username'][$normalized]
+            ?? $index['by_identity'][$normalized]
+            ?? $index['by_lower_name'][$lower]
+            ?? ($compact !== '' ? ($index['by_compact_name'][$compact] ?? null) : null);
+
+        if ($found) {
+            return $this->studentLookupMemo[$memoKey] = $found;
         }
 
-        // 3. Fuzzy match: prioritaskan siswa di kelas yang sama (jika kolom Kelas tersedia)
+        // 2. Fuzzy match: prioritaskan siswa di kelas yang sama (jika kolom Kelas tersedia)
         $pools = [];
-        if ($className !== null && trim($className) !== '') {
-            $normClass = $this->compactAlphaNum($className);
-            $classPool = $allStudents->filter(function (User $u) use ($normClass) {
-                return $u->classroom && $this->compactAlphaNum((string) $u->classroom->name) === $normClass;
-            });
-            if ($classPool->isNotEmpty()) {
-                // Jika input berupa nama depan/panggilan (misal "Christophorus") dan unik sebagai prefix di kelasnya
-                if (strlen($compact) >= 5) {
-                    $prefixMatches = $classPool->filter(function (User $u) use ($compact) {
-                        $candCompact = $this->compactAlphaNum((string) $u->full_name);
+        if ($normClass !== '' && ! empty($index['by_class'][$normClass])) {
+            $classPool = $index['by_class'][$normClass];
 
-                        return str_starts_with($candCompact, $compact) || str_contains($candCompact, $compact);
-                    });
-                    if ($prefixMatches->count() === 1) {
-                        return $prefixMatches->first();
+            // Jika input berupa nama depan/panggilan (misal "Christophorus") dan unik sebagai prefix di kelasnya
+            if (strlen($compact) >= 5) {
+                $prefixMatches = [];
+                foreach ($classPool as $entry) {
+                    if (str_starts_with($entry['compact'], $compact) || str_contains($entry['compact'], $compact)) {
+                        $prefixMatches[] = $entry['user'];
+                        if (count($prefixMatches) > 1) {
+                            break;
+                        }
                     }
                 }
-
-                $pools[] = $classPool;
+                if (count($prefixMatches) === 1) {
+                    return $this->studentLookupMemo[$memoKey] = $prefixMatches[0];
+                }
             }
-        }
-        $pools[] = $allStudents;
 
+            $pools[] = $classPool;
+        }
+        $pools[] = $index['all'];
+
+        $compactLen = strlen($compact);
         foreach ($pools as $pool) {
             $bestUser = null;
             $bestScore = 0.0;
 
-            foreach ($pool as $candidate) {
-                $candName = (string) $candidate->full_name;
-                $score = $this->computeNameSimilarity($normalized, $candName);
+            foreach ($pool as $entry) {
+                $score = $this->computeCompactSimilarity($compact, $compactLen, $entry['compact'], $entry['len']);
                 if ($score > $bestScore) {
                     $bestScore = $score;
-                    $bestUser = $candidate;
+                    $bestUser = $entry['user'];
                 }
             }
 
             if ($bestUser && $bestScore >= 82.0) {
-                return $bestUser;
+                return $this->studentLookupMemo[$memoKey] = $bestUser;
             }
         }
+
+        $this->studentLookupMemo[$memoKey] = false;
 
         return null;
     }
@@ -524,40 +705,85 @@ class PklImportService
     {
         $normalized = preg_replace('/\s+/', ' ', trim($key)) ?? trim($key);
         $lower = mb_strtolower($normalized);
-        $teachers = $this->getCachedTeachers();
 
-        $exact = $teachers->first(function (User $u) use ($normalized, $lower) {
-            return $u->username === $normalized
-                || ($u->identity_number !== null && $u->identity_number === $normalized)
-                || mb_strtolower(trim((string) $u->full_name)) === $lower;
-        });
+        if (array_key_exists($lower, $this->teacherLookupMemo)) {
+            return $this->teacherLookupMemo[$lower] ?: null;
+        }
 
-        if ($exact) {
-            return $exact;
+        $index = $this->getTeacherIndex();
+
+        $found = $index['by_username'][$normalized]
+            ?? $index['by_identity'][$normalized]
+            ?? $index['by_lower_name'][$lower]
+            ?? null;
+
+        if ($found) {
+            return $this->teacherLookupMemo[$lower] = $found;
         }
 
         $baseInput = $this->stripAcademicTitles($normalized);
         if ($baseInput === '') {
+            $this->teacherLookupMemo[$lower] = false;
+
             return null;
         }
+
+        $baseLower = mb_strtolower($baseInput);
+        if (isset($index['by_base_lower'][$baseLower])) {
+            return $this->teacherLookupMemo[$lower] = $index['by_base_lower'][$baseLower];
+        }
+
+        $baseCompact = $this->compactAlphaNum($baseInput);
+        $baseCompactLen = strlen($baseCompact);
 
         $bestTeacher = null;
         $bestScore = 0.0;
 
-        foreach ($teachers as $teacher) {
-            $baseCandidate = $this->stripAcademicTitles((string) $teacher->full_name);
-            if (mb_strtolower($baseCandidate) === mb_strtolower($baseInput)) {
-                return $teacher;
-            }
-
-            $score = $this->computeNameSimilarity($baseInput, $baseCandidate);
+        foreach ($index['all'] as $entry) {
+            $score = $this->computeCompactSimilarity($baseCompact, $baseCompactLen, $entry['compact'], $entry['len']);
             if ($score > $bestScore) {
                 $bestScore = $score;
-                $bestTeacher = $teacher;
+                $bestTeacher = $entry['user'];
             }
         }
 
-        return ($bestTeacher && $bestScore >= 82.0) ? $bestTeacher : null;
+        if ($bestTeacher && $bestScore >= 82.0) {
+            return $this->teacherLookupMemo[$lower] = $bestTeacher;
+        }
+
+        $this->teacherLookupMemo[$lower] = false;
+
+        return null;
+    }
+
+    protected function computeCompactSimilarity(string $a, int $lenA, string $b, int $lenB): float
+    {
+        if ($lenA === 0 || $lenB === 0) {
+            return 0.0;
+        }
+
+        if ($a === $b) {
+            return 100.0;
+        }
+
+        if ($lenB >= 10 && $lenA > $lenB && ($lenA - $lenB) <= 6 && str_starts_with($a, $b)) {
+            return 95.0;
+        }
+
+        if ($lenA >= 10 && $lenB > $lenA && ($lenB - $lenA) <= 6 && str_starts_with($b, $a)) {
+            return 95.0;
+        }
+
+        // Panjang string yang terlalu jauh berbeda tidak mungkin mencapai skor >= 82%
+        $maxLen = max($lenA, $lenB);
+        $minLen = min($lenA, $lenB);
+        if (($minLen / $maxLen) < 0.70) {
+            return 0.0;
+        }
+
+        similar_text($a, $b, $percent);
+
+        return (float) $percent;
     }
 
     protected function compactAlphaNum(string $text): string
@@ -599,7 +825,8 @@ class PklImportService
     protected function stripAcademicTitles(string $name): string
     {
         $clean = explode(',', $name)[0];
-        $clean = preg_replace('/^(drs?\.?|ir\.?|prof\.?|h\.?|hj\.?|bpk\.?|pak|bu|ibu)\s+/i', '', trim($clean)) ?? $clean;
+        $clean = preg_replace('/^(drs?\.?|dra\.?|rr\.?|ir\.?|prof\.?|h\.?|hj\.?|bpk\.?|pak|bu|ibu)\s+/i', '', trim($clean)) ?? $clean;
+        $clean = preg_replace('/\s+(s\.?\s*pd\.?i?|s\.?\s*kom\.?|s\.?\s*t\.?|s\.?\s*s\.?|s\.?\s*sos\.?|m\.?\s*pd\.?|m\.?\s*m\.?|m\.?\s*eng\.?|m\.?\s*acc\.?|m\.?\s*ag\.?|m\.?\s*s\.?\s*i\.?)\b.*$/i', '', $clean) ?? $clean;
 
         return trim(preg_replace('/\s+/', ' ', $clean) ?? $clean);
     }
@@ -609,20 +836,21 @@ class PklImportService
      */
     protected function splitContactAndPhone(?string $raw): array
     {
-        if ($raw === null || trim($raw) === '') {
+        $cleaned = $this->cleanCellValue($raw);
+        if ($cleaned === null) {
             return [null, null];
         }
 
-        $text = str_replace("'", '', trim($raw));
+        $text = str_replace("'", '', $cleaned);
         $phone = null;
 
-        if (preg_match('/(\+?62|0)\s*8[\d\s\-]{7,16}/', $text, $m)) {
+        if (preg_match('/(?<!\d)(\+?62|0)?\s*8[\d\s\-]{7,16}(?!\d)/', $text, $m)) {
             $phone = trim($m[0]);
             $text = trim(str_replace($m[0], '', $text));
         }
 
-        $text = trim(preg_replace('/[\r\n\(\)\-\/,]+/', ' ', $text) ?? $text);
-        $text = trim(preg_replace('/\s+/', ' ', $text) ?? $text);
+        $text = trim(preg_replace('/[\r\n\(\)\-\/]+/', ' ', $text) ?? $text);
+        $text = trim(preg_replace('/\s+/', ' ', $text) ?? $text, " \t\n\r\0\x0B,");
 
         return [
             $text !== '' ? Str::limit($text, 120, '') : null,
@@ -632,16 +860,68 @@ class PklImportService
 
     protected function normalizePhone(?string $raw): ?string
     {
-        if ($raw === null || trim($raw) === '') {
+        $cleaned = $this->cleanCellValue($raw);
+        if ($cleaned === null) {
             return null;
         }
 
-        $clean = preg_replace('/[^\d\+]/', '', trim($raw)) ?? '';
-        if ($clean === '') {
+        $clean = preg_replace('/[^\d\+]/', '', $cleaned) ?? '';
+        if ($clean === '' || strlen(preg_replace('/\D/', '', $clean) ?? '') < 7) {
             return null;
+        }
+
+        // Excel sering menghapus angka 0 di depan nomor HP (misal 89510023375 -> 089510023375)
+        if (preg_match('/^8\d{8,12}$/', $clean) === 1) {
+            $clean = '0'.$clean;
         }
 
         return Str::limit($clean, 30, '');
+    }
+
+    protected function cleanCellValue(mixed $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $str = str_replace("\u{00A0}", ' ', (string) $value);
+        $str = trim($str);
+
+        if ($str === '') {
+            return null;
+        }
+
+        // Abaikan placeholder strip atau error rumus Excel / Google Sheets
+        if (
+            preg_match('/^[\-\x{2013}\x{2014}_\.]+$/u', $str) === 1
+            || preg_match('/^#(ERROR!|REF!|N\/A|VALUE!|NAME\?|DIV\/0!|NUM!|NULL!)$/i', $str) === 1
+            || in_array(mb_strtolower($str), ['n/a', 'na', 'null', 'none', 'tidak ada'], true)
+        ) {
+            return null;
+        }
+
+        return $str;
+    }
+
+    protected function isSummaryOrFooterRow(array $data): bool
+    {
+        $noVal = $this->firstNonEmpty($data, ['no', 'nomor', 'no_urut']);
+        if ($noVal !== null && preg_match('/^(total|jumlah|rekap|subtotal|grand\s*total|keterangan)\b/i', $noVal) === 1) {
+            return true;
+        }
+
+        $classVal = $this->resolveField($data, 'classroom');
+        if ($classVal !== null && preg_match('/^(total|jumlah)\b/i', $classVal) === 1) {
+            return true;
+        }
+
+        $studentVal = $this->resolveField($data, 'student');
+        $dudiVal = $this->resolveField($data, 'dudi_name');
+        if ($dudiVal === null && $studentVal !== null && preg_match('/^\d+\s*(siswa|orang|peserta|murid)$/i', $studentVal) === 1) {
+            return true;
+        }
+
+        return false;
     }
 
     protected function normalizeMultilineText(string $text, string $separator = ' '): string
@@ -797,15 +1077,13 @@ class PklImportService
                 continue;
             }
 
-            if (in_array($h, ['guru_pembimbing', 'guru_pembimbing_1', 'username_guru', 'nip_guru', 'pembimbing_sekolah'], true)) {
+            $canonical = $this->classifyHeader($h);
+
+            if ($canonical === 'teacher') {
                 $score += 10;
-            }
-
-            if (in_array($h, ['alamat', 'alamat_dudi', 'alamat_perusahaan', 'alamat_instansi'], true)) {
+            } elseif ($canonical === 'dudi_address') {
                 $score += 5;
-            }
-
-            if (in_array($h, ['cp', 'pembimbing_industri', 'contact_person', 'pic_industri'], true)) {
+            } elseif (in_array($canonical, ['contact_person', 'dudi_phone'], true)) {
                 $score += 5;
             }
 
@@ -874,11 +1152,14 @@ class PklImportService
         $hasContextCol = false;
 
         foreach ($slugs as $slug) {
-            if (in_array($slug, ['penempatan', 'nama_dudi', 'dudi', 'tempat_pkl', 'instansi', 'nama_instansi', 'nama_pt', 'pt', 'perusahaan'], true)) {
+            $canonical = $this->classifyHeader($slug);
+
+            if ($canonical === 'dudi_name') {
                 $hasDudiCol = true;
             }
+
             if (
-                in_array($slug, ['nama_siswa', 'siswa', 'nis', 'username_siswa', 'nisn', 'guru_pembimbing', 'guru_pembimbing_1', 'username_guru', 'nip_guru', 'kode_dudi', 'alamat_dudi', 'kelas', 'kelas_jurusan'], true)
+                in_array($canonical, ['student', 'teacher', 'dudi_code', 'dudi_address', 'classroom'], true)
                 || preg_match('/^(?:nama_siswa|siswa)_\d+$/', $slug) === 1
             ) {
                 $hasContextCol = true;
@@ -888,39 +1169,152 @@ class PklImportService
         return $hasDudiCol && $hasContextCol;
     }
 
-    protected function resolveField(array $data, string $canonicalField): ?string
+    /**
+     * Memetakan slug nama kolom Excel/CSV yang bervariasi ke field kanonik PKL.
+     */
+    protected function classifyHeader(string $slug): ?string
     {
-        $exactMap = [
-            'student' => ['nis', 'username_siswa', 'nisn', 'nama_siswa', 'siswa', 'nama_lengkap'],
-            'classroom' => ['kelas', 'kelas_jurusan', 'rombel'],
-            'dudi_name' => ['nama_instansi', 'penempatan', 'nama_dudi', 'dudi', 'tempat_pkl', 'instansi', 'nama_pt', 'pt', 'perusahaan'],
-            'dudi_code' => ['kode_dudi', 'kode_pt', 'kode'],
-            'dudi_address' => ['alamat_dudi', 'alamat_perusahaan', 'alamat_instansi', 'alamat'],
-            'dudi_phone' => ['telepon_dudi', 'no_telp_dudi', 'telepon', 'telp', 'wa_dudi'],
-            'contact_person' => ['pembimbing_industri', 'pic_industri', 'contact_person', 'cp', 'pic', 'kontak_industri'],
-            'teacher' => ['nip_guru', 'username_guru', 'guru_pembimbing', 'guru_pembimbing_1', 'pembimbing_sekolah', 'pembimbing', 'guru'],
-            'start_date' => ['tanggal_mulai', 'tgl_mulai', 'start_date', 'mulai'],
-            'end_date' => ['tanggal_selesai', 'tgl_selesai', 'end_date', 'selesai'],
-            'notes' => ['catatan', 'notes', 'keterangan'],
-        ];
+        if ($slug === '') {
+            return null;
+        }
 
-        foreach ($exactMap[$canonicalField] ?? [] as $key) {
-            if (isset($data[$key]) && trim((string) $data[$key]) !== '') {
-                return trim((string) $data[$key]);
+        $exactMap = $this->canonicalHeaderExactMap();
+        foreach ($exactMap as $canonical => $aliases) {
+            if (in_array($slug, $aliases, true)) {
+                return $canonical;
             }
         }
 
-        if ($canonicalField === 'dudi_address') {
-            foreach ($data as $k => $v) {
-                if (
-                    str_contains((string) $k, 'alamat')
-                    && ! str_contains((string) $k, 'rumah')
-                    && ! str_contains((string) $k, 'domilisi')
-                    && ! str_contains((string) $k, 'domisili')
-                    && ! str_contains((string) $k, 'alternatif')
-                    && trim((string) $v) !== ''
-                ) {
-                    return trim((string) $v);
+        // Kolom wide siswa (Nama Siswa 1..N) ditangani oleh expandWideRows()
+        if (preg_match('/^(?:nama_siswa|siswa|kelas|kelas_jurusan)_\d+$/', $slug) === 1) {
+            return null;
+        }
+
+        // 1. Kode DUDI
+        if (str_contains($slug, 'kode') && $this->containsAny($slug, ['dudi', 'du_di', 'pt', 'instansi', 'perusahaan', 'industri', 'mitra'])) {
+            return 'dudi_code';
+        }
+
+        // 2. Alamat DUDI (hindari alamat rumah/domisili siswa)
+        if (str_contains($slug, 'alamat') && ! $this->containsAny($slug, ['rumah', 'domilisi', 'domisili', 'siswa', 'alternatif', 'ortu', 'orang_tua'])) {
+            return 'dudi_address';
+        }
+
+        // 3. Pembimbing Industri / DUDI (cek sebelum guru pembimbing & dudi_name)
+        if (
+            (str_contains($slug, 'pembimbing') && $this->containsAny($slug, ['dudi', 'du_di', 'industri', 'lapangan', 'perusahaan', 'instansi', 'mitra']))
+            || ($this->containsAny($slug, ['contact_person', 'pic_industri', 'pic_dudi']) && ! $this->containsAny($slug, ['guru', 'sekolah']))
+        ) {
+            return 'contact_person';
+        }
+
+        // 4. Kontak / Telepon / CP DUDI (hindari No HP siswa / guru)
+        if (
+            $this->containsAny($slug, ['telp', 'telepon', 'no_hp', 'hp_dudi', 'whatsapp', 'wa_dudi', 'phone', 'kontak', 'cp_dudi', 'cp_industri'])
+            && ! $this->containsAny($slug, ['siswa', 'murid', 'peserta', 'ortu', 'orang_tua', 'guru', 'sekolah'])
+        ) {
+            return 'dudi_phone';
+        }
+
+        // 5. Guru Pembimbing Sekolah
+        if (
+            (str_contains($slug, 'guru') && ! $this->containsAny($slug, ['hp', 'telp', 'telepon', 'wa', 'kontak', 'jumlah', 'jml']))
+            || (str_contains($slug, 'pembimbing') && $this->containsAny($slug, ['sekolah', 'pkl', 'guru']))
+        ) {
+            return 'teacher';
+        }
+
+        // 6. Tanggal Mulai & Selesai
+        if ($this->containsAny($slug, ['tgl', 'tanggal', 'date'])) {
+            if ($this->containsAny($slug, ['mulai', 'awal', 'start'])) {
+                return 'start_date';
+            }
+            if ($this->containsAny($slug, ['selesai', 'akhir', 'berakhir', 'end'])) {
+                return 'end_date';
+            }
+        }
+
+        // 7. Siswa
+        if (
+            $this->containsAny($slug, ['siswa', 'peserta_didik', 'peserta_pkl', 'murid'])
+            && ! $this->containsAny($slug, ['jumlah', 'jml', 'total', 'kuota', 'hp', 'telp', 'telepon', 'wa', 'kontak', 'alamat', 'kelas'])
+        ) {
+            return 'student';
+        }
+
+        // 8. Kelas
+        if (str_contains($slug, 'kelas') && ! $this->containsAny($slug, ['wali', 'jumlah', 'jml', 'total'])) {
+            return 'classroom';
+        }
+
+        // 9. Nama Instansi / DUDI / Tempat PKL
+        if (
+            $this->containsAny($slug, ['dudi', 'du_di', 'instansi', 'perusahaan', 'tempat_pkl', 'lokasi_pkl', 'penempatan', 'nama_pt', 'mitra_industri', 'nama_industri'])
+            && ! $this->containsAny($slug, ['alamat', 'kode', 'telp', 'telepon', 'hp', 'wa', 'kontak', 'cp', 'pembimbing', 'pic', 'jarak', 'posisi', 'transportasi', 'status', 'keterangan', 'jumlah', 'kuota'])
+        ) {
+            return 'dudi_name';
+        }
+
+        // 10. Catatan / Keterangan
+        if ($this->containsAny($slug, ['catatan', 'keterangan', 'notes'])) {
+            return 'notes';
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array<string, array<int, string>>
+     */
+    protected function canonicalHeaderExactMap(): array
+    {
+        return [
+            'student' => ['nis', 'username_siswa', 'nisn', 'nama_siswa', 'siswa', 'nama_lengkap', 'nama_peserta', 'nama_peserta_didik', 'peserta_didik', 'peserta_pkl', 'nama_murid'],
+            'classroom' => ['kelas', 'kelas_jurusan', 'rombel', 'nama_kelas', 'kelas_rombel'],
+            'dudi_name' => ['nama_instansi_dudi', 'nama_dudi_instansi', 'nama_instansi', 'penempatan', 'nama_dudi', 'nama_du_di', 'dudi', 'du_di', 'tempat_pkl', 'lokasi_pkl', 'instansi', 'instansi_dudi', 'dudi_instansi', 'nama_pt', 'pt', 'perusahaan', 'nama_perusahaan', 'nama_industri', 'mitra_industri'],
+            'dudi_code' => ['kode_dudi', 'kode_pt', 'kode_instansi', 'kode_perusahaan', 'kode'],
+            'dudi_address' => ['alamat_instansi_dudi', 'alamat_dudi_instansi', 'alamat_dudi', 'alamat_perusahaan', 'alamat_instansi', 'alamat_tempat_pkl', 'alamat_industri', 'alamat'],
+            'dudi_phone' => ['telepon_dudi', 'no_telp_dudi', 'telp_dudi', 'no_hp_dudi', 'hp_dudi', 'wa_dudi', 'kontak_cp_dudi', 'kontak_dudi', 'cp_dudi', 'telepon', 'telp', 'no_telp', 'no_telepon'],
+            'contact_person' => ['pembimbing_industri', 'pembimbing_dudi', 'pembimbing_du_di', 'pembimbing_lapangan', 'nama_pembimbing_dudi', 'nama_pembimbing_industri', 'pic_industri', 'pic_dudi', 'contact_person', 'cp', 'pic', 'kontak_industri'],
+            'teacher' => ['nip_guru', 'username_guru', 'guru_pembimbing_sekolah', 'guru_pembimbing', 'guru_pembimbing_1', 'pembimbing_sekolah', 'nama_guru_pembimbing', 'nama_guru', 'pembimbing', 'guru'],
+            'start_date' => ['tanggal_mulai', 'tgl_mulai', 'start_date', 'mulai', 'mulai_pkl'],
+            'end_date' => ['tanggal_selesai', 'tgl_selesai', 'end_date', 'selesai', 'selesai_pkl'],
+            'notes' => ['catatan', 'notes', 'keterangan', 'status_keterangan', 'keterangan_status'],
+        ];
+    }
+
+    /**
+     * @param  array<int, string>  $needles
+     */
+    protected function containsAny(string $haystack, array $needles): bool
+    {
+        foreach ($needles as $needle) {
+            if (str_contains($haystack, $needle)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    protected function resolveField(array $data, string $canonicalField): ?string
+    {
+        $exactMap = $this->canonicalHeaderExactMap();
+
+        foreach ($exactMap[$canonicalField] ?? [] as $key) {
+            if (array_key_exists($key, $data)) {
+                $cleaned = $this->cleanCellValue($data[$key]);
+                if ($cleaned !== null) {
+                    return $cleaned;
+                }
+            }
+        }
+
+        foreach ($data as $k => $v) {
+            if ($this->classifyHeader((string) $k) === $canonicalField) {
+                $cleaned = $this->cleanCellValue($v);
+                if ($cleaned !== null) {
+                    return $cleaned;
                 }
             }
         }

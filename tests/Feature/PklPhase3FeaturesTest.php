@@ -460,4 +460,168 @@ CSV;
             @unlink($tmp);
         }
     }
+
+    public function test_flexible_angkatan_27_combined_xlsx_format_with_placeholders_errors_and_total_footer(): void
+    {
+        $year = AcademicYear::create([
+            'name' => '2026/2027 - Genap',
+            'start_date' => '2027-01-01',
+            'end_date' => '2027-06-30',
+            'is_active' => true,
+        ]);
+
+        $class = $this->createGradeXIIClassroom();
+
+        $s1 = $this->createUserWithRole('Siswa', 'aidia_1', $class->id);
+        $s1->update(['full_name' => 'Aidia Sofi Azzahra']);
+
+        $s2 = $this->createUserWithRole('Siswa', 'falizha_2', $class->id);
+        $s2->update(['full_name' => 'Falizha Kinan Rahmatullah']);
+
+        $s3 = $this->createUserWithRole('Siswa', 'anindita_3', $class->id);
+        $s3->update(['full_name' => "Anindita Nabila Nur 'Aisyah"]);
+
+        $s4 = $this->createUserWithRole('Siswa', 'tri_4', $class->id);
+        $s4->update(['full_name' => 'Tri Niswatun Nafiah']);
+
+        $s5 = $this->createUserWithRole('Siswa', 'tshabita_5', $class->id);
+        $s5->update(['full_name' => 'Tshabita Aurielle']);
+
+        $g1 = $this->createUserWithRole('Guru', 'mukirah_g');
+        $g1->update(['full_name' => 'Mukirah']);
+
+        $g2 = $this->createUserWithRole('Guru', 'fiani_g');
+        $g2->update(['full_name' => 'Fiani Nur Aji Pangastuti']);
+
+        $g3 = $this->createUserWithRole('Guru', 'aris_g');
+        $g3->update(['full_name' => 'Aris Purwantinah']);
+
+        $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet;
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('Sheet1 (2)');
+
+        // Row 1-2: merged title & subtitle
+        $sheet->setCellValue('A1', 'Data Tempat PKL 2026-2027 (Gabungan)');
+        $sheet->mergeCells('A1:J1');
+        $sheet->setCellValue('A2', 'Rekapitulasi Terpadu: AKL, LPS, DKV, MP, BD, BR, RPL, dan TKJ');
+        $sheet->mergeCells('A2:J2');
+
+        // Row 3: headers (Angkatan 27 format)
+        $headers = [
+            'No',
+            'Konsentrasi Keahlian',
+            'Kelas',
+            'Nama Siswa',
+            'Nama Instansi / DUDI',
+            'Alamat Instansi / DUDI',
+            'Guru Pembimbing Sekolah',
+            'Pembimbing DUDI',
+            'Kontak / CP DUDI',
+            'Status / Keterangan',
+        ];
+        $sheet->fromArray($headers, null, 'A3');
+
+        // Data rows
+        $rows = [
+            [1, 'LPS', 'XII LPS', 'Aidia Sofi Azzahra', 'BMT UMY', 'Jl. Ibu Ruswo No. 41-43, Yogyakarta', 'Dra. Mukirah', '-', '-', 'FIX'],
+            [2, 'DKV', 'XII DKV 1', 'Falizha Kinan Rahmatullah', 'TVMU', 'Jl. Pramuka No.5F, Yogyakarta', 'FIANI NUR AJI PANGASTUTI, S.Pd', 'Asrul Saptono, S.T., M.M.', '81288981912', 'Pembimbing Pokok'],
+            [3, 'DKV', 'XI DKV 2', "Anindita Nabila Nur 'Aisyah", 'RADIO 895 JIZ FM', 'Sanggrahan Ngestiharjo, Kasihan, Bantul', 'FIANI NUR AJI PANGASTUTI, S.Pd', '-', '62 895-3166-5915 (Ahmad Setyawan)', '-'],
+            [4, 'MP', 'XII MP 1', 'Tri Niswatun Nafiah', 'Direktorat Komunikasi Publik UMY', 'Jl. Ringroad Barat 63, Yogyakarta', 'Dra. Mukirah', 'Mbak Asmi', '#ERROR!', '-'],
+            [5, 'BR', 'XII BR 1', 'Tshabita Aurielle', 'GRAMEDIA MALIOBORO', 'Malioboro Mall, Yogyakarta', 'ARIS PURWANTINAH S.Pd', '-', '-', '-'],
+            ['TOTAL', '', 'Total Siswa:', '5 Siswa', '', '', '', '', '', ''],
+        ];
+        $sheet->fromArray($rows, null, 'A4');
+
+        $tmp = tempnam(sys_get_temp_dir(), 'pkl_a27_').'.xlsx';
+        $writer = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet);
+        $writer->save($tmp);
+
+        try {
+            $res = app(PklImportService::class)->importPlacements($tmp, $year->id, true);
+
+            $this->assertEmpty($res['failed_rows'], 'Gagal: '.json_encode($res['failed_rows']));
+            $this->assertSame(5, $res['created_placements']);
+            $this->assertSame(5, $res['created_dudis']);
+
+            // Placeholder '-' pada pembimbing lapangan diisi default 'Admin', phone tetap null
+            $bmt = Dudi::where('name', 'BMT UMY')->first();
+            $this->assertNotNull($bmt);
+            $this->assertSame('Admin', $bmt->contact_person);
+            $this->assertSame('Admin', User::find($bmt->industry_mentor_user_id)?->full_name);
+            $this->assertNull($bmt->phone);
+            $this->assertSame('Jl. Ibu Ruswo No. 41-43, Yogyakarta', $bmt->address);
+            $this->assertSame($g1->id, PklPlacement::where('student_id', $s1->id)->value('supervisor_teacher_id'));
+            $this->assertSame('FIX', PklPlacement::where('student_id', $s1->id)->value('notes'));
+
+            // Leading-0 phone yang hilang di Excel dinormalisasi ke 08...
+            $tvmu = Dudi::where('name', 'TVMU')->first();
+            $this->assertNotNull($tvmu);
+            $this->assertSame('Asrul Saptono, S.T., M.M.', $tvmu->contact_person);
+            $this->assertSame('081288981912', $tvmu->phone);
+            $this->assertSame($g2->id, PklPlacement::where('student_id', $s2->id)->value('supervisor_teacher_id'));
+
+            // Kontak / CP DUDI berisi nomor + nama dalam kurung -> keduanya terekstrak
+            $radio = Dudi::where('name', 'RADIO 895 JIZ FM')->first();
+            $this->assertNotNull($radio);
+            $this->assertSame('Ahmad Setyawan', $radio->contact_person);
+            $this->assertSame('6289531665915', $radio->phone);
+
+            // #ERROR! dibersihkan menjadi null
+            $dkp = Dudi::where('name', 'Direktorat Komunikasi Publik UMY')->first();
+            $this->assertNotNull($dkp);
+            $this->assertSame('Mbak Asmi', $dkp->contact_person);
+            $this->assertNull($dkp->phone);
+
+            // Nama guru tanpa koma sebelum gelar (ARIS PURWANTINAH S.Pd) tetap cocok
+            $this->assertSame($g3->id, PklPlacement::where('student_id', $s5->id)->value('supervisor_teacher_id'));
+        } finally {
+            @unlink($tmp);
+        }
+    }
+
+    public function test_flexible_custom_header_variations_are_recognized(): void
+    {
+        $year = AcademicYear::create([
+            'name' => '2026/2027 - Genap',
+            'start_date' => '2027-01-01',
+            'end_date' => '2027-06-30',
+            'is_active' => true,
+        ]);
+
+        $class = $this->createGradeXIIClassroom();
+        $student = $this->createUserWithRole('Siswa', 'peserta_custom_1', $class->id);
+        $student->update(['full_name' => 'Budi Prakoso']);
+
+        $guru = $this->createUserWithRole('Guru', 'guru_custom_1');
+        $guru->update(['full_name' => 'Siti Rahayu']);
+
+        $customCsv = <<<'CSV'
+No,Nama Peserta Didik,Kelas / Rombel,Lokasi PKL / Mitra Industri,Alamat Mitra Industri,Nama Guru Pembimbing,Pembimbing Lapangan,No. HP / WA DUDI,Keterangan / Status
+1,Budi Prakoso,XII RPL 1,PT Maju Digital Kreatif,"Jl. Bantul KM 5, Yogyakarta","Siti Rahayu, M.Pd",Pak Hendra,0813-5555-6666,Aktif Gelombang 2
+CSV;
+
+        $tmp = tempnam(sys_get_temp_dir(), 'pkl_flex_').'.csv';
+        file_put_contents($tmp, $customCsv);
+
+        try {
+            $res = app(PklImportService::class)->importPlacements($tmp, $year->id, true);
+
+            $this->assertEmpty($res['failed_rows']);
+            $this->assertSame(1, $res['created_placements']);
+            $this->assertSame(1, $res['created_dudis']);
+
+            $dudi = Dudi::where('name', 'PT Maju Digital Kreatif')->first();
+            $this->assertNotNull($dudi);
+            $this->assertSame('Jl. Bantul KM 5, Yogyakarta', $dudi->address);
+            $this->assertSame('Pak Hendra', $dudi->contact_person);
+            $this->assertSame('081355556666', $dudi->phone);
+
+            $placement = PklPlacement::where('student_id', $student->id)->first();
+            $this->assertNotNull($placement);
+            $this->assertSame($guru->id, $placement->supervisor_teacher_id);
+            $this->assertSame('Aktif Gelombang 2', $placement->notes);
+        } finally {
+            @unlink($tmp);
+        }
+    }
 }

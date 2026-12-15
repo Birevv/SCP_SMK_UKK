@@ -14,6 +14,30 @@ class DudiAccountService
 
     public const INDUSTRY_MENTOR_ROLE = 'Pembimbing Industri';
 
+    protected ?Role $cachedIndustryRole = null;
+
+    protected ?string $cachedDefaultPasswordHash = null;
+
+    protected function getIndustryMentorRole(): Role
+    {
+        if ($this->cachedIndustryRole === null) {
+            $this->cachedIndustryRole = Role::firstOrCreate(
+                ['name' => self::INDUSTRY_MENTOR_ROLE, 'guard_name' => 'web']
+            );
+        }
+
+        return $this->cachedIndustryRole;
+    }
+
+    protected function getDefaultPasswordHash(): string
+    {
+        if ($this->cachedDefaultPasswordHash === null) {
+            $this->cachedDefaultPasswordHash = Hash::make(self::DEFAULT_PASSWORD);
+        }
+
+        return $this->cachedDefaultPasswordHash;
+    }
+
     public function buildBaseSlug(string $dudiName, ?string $dudiCode = null): string
     {
         $source = filled($dudiCode) ? $dudiCode : $dudiName;
@@ -66,13 +90,21 @@ class DudiAccountService
             }
         }
 
-        $role = Role::firstOrCreate(
-            ['name' => self::INDUSTRY_MENTOR_ROLE, 'guard_name' => 'web']
-        );
+        $role = $this->getIndustryMentorRole();
 
-        $displayName = filled($mentorName)
-            ? trim($mentorName)
-            : (filled($dudi->contact_person) ? trim($dudi->contact_person) : 'Pembimbing '.$dudi->name);
+        $cleanMentorName = is_string($mentorName) ? trim($mentorName) : '';
+        if ($cleanMentorName === '' || preg_match('/^[\-\x{2013}\x{2014}_\.]+$/u', $cleanMentorName) === 1) {
+            $cleanMentorName = '';
+        }
+
+        $cleanContactPerson = is_string($dudi->contact_person) ? trim($dudi->contact_person) : '';
+        if ($cleanContactPerson === '' || preg_match('/^[\-\x{2013}\x{2014}_\.]+$/u', $cleanContactPerson) === 1) {
+            $cleanContactPerson = '';
+        }
+
+        $displayName = $cleanMentorName !== ''
+            ? $cleanMentorName
+            : ($cleanContactPerson !== '' ? $cleanContactPerson : 'Admin');
 
         // Jika sudah ada akun Pembimbing Industri yatim (tidak terhubung ke DUDI mana pun) dengan base slug yang sama,
         // gunakan kembali akun tersebut agar username tidak terus bertambah (_2, _3, dst.)
@@ -115,12 +147,12 @@ class DudiAccountService
             'role_id' => $role->id,
             'full_name' => Str::limit($displayName, 120, ''),
             'username' => $username,
-            'password' => Hash::make(self::DEFAULT_PASSWORD),
+            'password' => $this->getDefaultPasswordHash(),
             'phone' => $dudi->phone,
             'status' => 'Aktif',
         ]);
 
-        $user->assignRole(self::INDUSTRY_MENTOR_ROLE);
+        $user->assignRole($role);
 
         $dudi->update([
             'industry_mentor_user_id' => $user->id,
