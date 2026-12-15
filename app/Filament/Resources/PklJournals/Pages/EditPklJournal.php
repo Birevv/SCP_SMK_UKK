@@ -7,11 +7,13 @@ use App\Filament\Resources\PklJournals\PklJournalResource;
 use App\Models\PklJournal;
 use Carbon\Carbon;
 use Filament\Actions\DeleteAction;
+use App\Filament\Concerns\PreservesListPaginationOnRedirect;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Support\Facades\Auth;
 
 class EditPklJournal extends EditRecord
 {
+    use PreservesListPaginationOnRedirect;
     use HasEditConfirmation;
 
     protected static string $resource = PklJournalResource::class;
@@ -62,10 +64,5 @@ class EditPklJournal extends EditRecord
         $data['edited_at'] = Carbon::now('Asia/Jakarta');
 
         return $data;
-    }
-
-    protected function getRedirectUrl(): string
-    {
-        return $this->getResource()::getUrl('index');
     }
 }

@@ -6,10 +6,12 @@ use App\Filament\Resources\Dudis\DudiResource;
 use App\Models\Dudi;
 use Filament\Actions\DeleteAction;
 use Filament\Notifications\Notification;
+use App\Filament\Concerns\PreservesListPaginationOnRedirect;
 use Filament\Resources\Pages\EditRecord;
 
 class EditDudi extends EditRecord
 {
+    use PreservesListPaginationOnRedirect;
     protected static string $resource = DudiResource::class;
 
     protected function getHeaderActions(): array
@@ -57,10 +59,5 @@ class EditDudi extends EditRecord
                 'username' => $newUsername,
             ]);
         }
-    }
-
-    protected function getRedirectUrl(): string
-    {
-        return $this->getResource()::getUrl('index');
     }
 }

@@ -5,11 +5,13 @@ namespace App\Filament\Resources\PklMonitoringReports\Pages;
 use App\Filament\Resources\PklMonitoringReports\PklMonitoringReportResource;
 use App\Models\User;
 use Filament\Actions\DeleteAction;
+use App\Filament\Concerns\PreservesListPaginationOnRedirect;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Support\Facades\Auth;
 
 class EditPklMonitoringReport extends EditRecord
 {
+    use PreservesListPaginationOnRedirect;
     protected static string $resource = PklMonitoringReportResource::class;
 
     protected function getHeaderActions(): array
@@ -30,10 +32,5 @@ class EditPklMonitoringReport extends EditRecord
         }
 
         return $data;
-    }
-
-    protected function getRedirectUrl(): string
-    {
-        return $this->getResource()::getUrl('index');
     }
 }

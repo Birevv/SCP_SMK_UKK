@@ -5,11 +5,13 @@ namespace App\Filament\Resources\PklAssessments\Pages;
 use App\Filament\Resources\PklAssessments\PklAssessmentResource;
 use Carbon\Carbon;
 use Filament\Actions\DeleteAction;
+use App\Filament\Concerns\PreservesListPaginationOnRedirect;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Support\Facades\Auth;
 
 class EditPklAssessment extends EditRecord
 {
+    use PreservesListPaginationOnRedirect;
     protected static string $resource = PklAssessmentResource::class;
 
     protected function getHeaderActions(): array
@@ -25,10 +27,5 @@ class EditPklAssessment extends EditRecord
         $data['assessed_at'] = Carbon::now('Asia/Jakarta');
 
         return $data;
-    }
-
-    protected function getRedirectUrl(): string
-    {
-        return $this->getResource()::getUrl('index');
     }
 }
