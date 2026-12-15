@@ -43,9 +43,9 @@ class PklMonitoring extends Page implements HasForms
 
     public ?string $selectedDate = null;
 
-    public ?int $classroomId = null;
+    public int|string|null $classroomId = null;
 
-    public ?int $dudiId = null;
+    public int|string|null $dudiId = null;
 
     public string $fillStatus = 'all'; // all, filled, unfilled
 
@@ -129,7 +129,7 @@ class PklMonitoring extends Page implements HasForms
     {
         $query = PklPlacement::query()
             ->where('status', 'Aktif')
-            ->with(['student.classroom.classLevel', 'dudi', 'supervisorTeacher']);
+            ->with(['student.classroom.classLevel', 'student.activeClassrooms.classLevel', 'dudi', 'supervisorTeacher']);
 
         /** @var User|null $user */
         $user = Auth::user();
@@ -212,9 +212,9 @@ class PklMonitoring extends Page implements HasForms
         $date = $targetDate->toDateString();
 
         $placements = $this->getBasePlacements()
-            ->when($this->dudiId, fn (Collection $col) => $col->where('dudi_id', (int) $this->dudiId))
-            ->when($this->classroomId, fn (Collection $col) => $col->filter(
-                fn (PklPlacement $p): bool => (int) ($p->student?->classroom_id ?? 0) === (int) $this->classroomId
+            ->when(filled($this->dudiId), fn (Collection $col) => $col->where('dudi_id', (int) $this->dudiId))
+            ->when(filled($this->classroomId), fn (Collection $col) => $col->filter(
+                fn (PklPlacement $p): bool => (int) ($p->student?->classroom?->id ?? $p->student?->classroom_id ?? 0) === (int) $this->classroomId
             ))
             ->sortBy(fn (PklPlacement $p) => $p->student?->full_name ?? '')
             ->values();

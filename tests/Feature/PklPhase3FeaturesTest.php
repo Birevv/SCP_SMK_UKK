@@ -666,4 +666,44 @@ CSV;
 
         $this->assertSame('pt_uji_custom_01', $mentor->fresh()->username);
     }
+
+    public function test_pkl_monitoring_classroom_filter_matches_students_linked_via_user_class_pivot(): void
+    {
+        $year = AcademicYear::create([
+            'name' => '2026/2027 - Ganjil',
+            'start_date' => '2026-07-01',
+            'end_date' => '2026-12-31',
+            'is_active' => true,
+        ]);
+
+        $admin = $this->createUserWithRole('Super Admin', 'admin_mon_filter');
+        $classroom = $this->createGradeXIIClassroom();
+        $dudi = Dudi::create(['name' => 'PT Filter Pivot']);
+
+        // Siswa tanpa users.classroom_id langsung, hanya terhubung lewat pivot user_class
+        $studentPivot = $this->createUserWithRole('Siswa', 'siswa_pivot_1', null);
+        $studentPivot->classrooms()->attach($classroom->id, [
+            'academic_year_id' => $year->id,
+            'status' => 'Aktif',
+        ]);
+
+        PklPlacement::create([
+            'student_id' => $studentPivot->id,
+            'dudi_id' => $dudi->id,
+            'academic_year_id' => $year->id,
+            'status' => 'Aktif',
+        ]);
+
+        $this->actingAs($admin);
+
+        $page = new PklMonitoring;
+        $page->mount();
+        $page->classroomId = $classroom->id;
+
+        $data = $page->monitoringData;
+        $this->assertSame(1, $data['stats']['total']);
+        $this->assertCount(1, $data['rows']);
+        $this->assertSame($studentPivot->full_name, $data['rows'][0]['student_name']);
+        $this->assertSame($classroom->name, $data['rows'][0]['classroom_name']);
+    }
 }
