@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\AcademicEventCategory;
 use App\Filament\Pages\PklMonitoring;
 use App\Models\AcademicEvent;
+use App\Filament\Resources\Dudis\Pages\EditDudi;
 use App\Models\AcademicYear;
 use App\Models\ClassLevel;
 use App\Models\Classroom;
@@ -623,5 +624,46 @@ CSV;
         } finally {
             @unlink($tmp);
         }
+    }
+
+    public function test_admin_can_edit_industry_mentor_username_from_edit_dudi_page(): void
+    {
+        $admin = $this->createUserWithRole('Super Admin', 'super_admin_dudi_edit');
+        $otherUser = $this->createUserWithRole('Guru', 'existing_taken_user');
+
+        $dudi = Dudi::create([
+            'name' => 'PT Uji Username Industri',
+            'contact_person' => 'Admin',
+            'is_active' => true,
+        ]);
+
+        $account = app(\App\Services\DudiAccountService::class)->ensureIndustryMentorAccount($dudi);
+        $mentor = $account['user'];
+        $this->assertSame('pt_uji_username_industri', $mentor->username);
+
+        $this->actingAs($admin);
+
+        // 1. Gagal jika username sudah dipakai akun lain
+        \Livewire\Livewire::test(EditDudi::class, ['record' => $dudi->getRouteKey()])
+            ->assertFormSet([
+                'industry_mentor_username' => 'pt_uji_username_industri',
+            ])
+            ->fillForm([
+                'industry_mentor_username' => $otherUser->username,
+            ])
+            ->call('save')
+            ->assertHasFormErrors(['industry_mentor_username' => 'unique']);
+
+        $this->assertSame('pt_uji_username_industri', $mentor->fresh()->username);
+
+        // 2. Berhasil mengubah username ke nilai baru yang unik
+        \Livewire\Livewire::test(EditDudi::class, ['record' => $dudi->getRouteKey()])
+            ->fillForm([
+                'industry_mentor_username' => 'pt_uji_custom_01',
+            ])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertSame('pt_uji_custom_01', $mentor->fresh()->username);
     }
 }

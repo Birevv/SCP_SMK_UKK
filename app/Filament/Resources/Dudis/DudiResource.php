@@ -26,6 +26,7 @@ use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule;
 use UnitEnum;
 
 class DudiResource extends Resource
@@ -77,6 +78,21 @@ class DudiResource extends Resource
                     ->label('Nomor Telepon / WhatsApp')
                     ->tel()
                     ->maxLength(30),
+
+                TextInput::make('industry_mentor_username')
+                    ->label('Username Akun Industri')
+                    ->placeholder('Contoh: bmt_umy')
+                    ->maxLength(50)
+                    ->regex('/^[a-zA-Z0-9._-]+$/')
+                    ->validationMessages([
+                        'regex' => 'Username hanya boleh berisi huruf, angka, titik (.), garis bawah (_), atau tanda hubung (-), tanpa spasi.',
+                        'unique' => 'Username tersebut sudah digunakan oleh akun lain.',
+                    ])
+                    ->rule(fn (?Dudi $record) => Rule::unique('users', 'username')->ignore($record?->industry_mentor_user_id))
+                    ->helperText('Username login untuk akun Pembimbing Industri yang terhubung dengan DUDI ini.')
+                    ->required(fn (?Dudi $record): bool => filled($record?->industry_mentor_user_id))
+                    ->visible(fn (?Dudi $record): bool => filled($record?->industry_mentor_user_id))
+                    ->dehydrated(false),
 
                 Textarea::make('address')
                     ->label('Alamat Lengkap DUDI')
