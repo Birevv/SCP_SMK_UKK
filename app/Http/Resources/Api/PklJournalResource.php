@@ -31,6 +31,8 @@ class PklJournalResource extends JsonResource
             'activity_description' => $this->activity_description,
             'activity_photo' => $this->activity_photo,
             'activity_photo_url' => $this->resolveActivityPhotoUrl($request->getSchemeAndHttpHost()),
+            'activity_photos' => $this->getAllPhotoPaths(),
+            'activity_photo_urls' => $this->resolveAllPhotoUrls($request->getSchemeAndHttpHost()),
             'notes' => $this->notes,
             'submitted_at' => $this->submitted_at?->toIso8601String(),
             'edited_at' => $this->edited_at?->toIso8601String(),

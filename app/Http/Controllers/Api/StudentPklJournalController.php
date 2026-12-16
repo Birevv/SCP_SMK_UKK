@@ -60,9 +60,25 @@ class StudentPklJournalController extends Controller
             return $this->errorResponse($check['reason'] ?? 'Pengisian Jurnal PKL tidak diizinkan.', 422);
         }
 
-        if ($request->hasFile('activity_photo')) {
-            $data['activity_photo'] = $request->file('activity_photo')->store('pkl_journal_photos', 'public');
+        $uploadedPhotos = [];
+        if ($request->hasFile('activity_photos')) {
+            foreach ($request->file('activity_photos') as $file) {
+                if ($file && count($uploadedPhotos) < PklJournal::MAX_MULTI_PHOTOS) {
+                    $uploadedPhotos[] = $file->store('pkl_journal_photos', 'public');
+                }
+            }
         }
+        if ($request->hasFile('activity_photo') && count($uploadedPhotos) < PklJournal::MAX_MULTI_PHOTOS) {
+            $uploadedPhotos[] = $request->file('activity_photo')->store('pkl_journal_photos', 'public');
+        }
+
+        if (! empty($uploadedPhotos)) {
+            $data['activity_photos'] = $uploadedPhotos;
+            $data['activity_photo'] = $uploadedPhotos[0];
+        } else {
+            unset($data['activity_photos'], $data['activity_photo']);
+        }
+        unset($data['existing_photos']);
 
         $classroom = $student->classroom;
         $activePlacement = $student->activePklPlacement()->with('dudi')->first();
@@ -141,20 +157,60 @@ class StudentPklJournalController extends Controller
             $data['work_mode'] = null;
         }
 
-        if ($request->hasFile('activity_photo')) {
-            $isSharedLeaveAttachment = $pklJournal->leave_request_id !== null
-                && is_string($pklJournal->activity_photo)
-                && str_starts_with($pklJournal->activity_photo, 'leave_attachments/');
-            if (! $isSharedLeaveAttachment && $pklJournal->activity_photo && Storage::disk('public')->exists($pklJournal->activity_photo)) {
-                Storage::disk('public')->delete($pklJournal->activity_photo);
+        $currentPhotos = $pklJournal->getAllPhotoPaths();
+        $hasExistingPhotosParam = $request->exists('existing_photos');
+        $hasNewFiles = $request->hasFile('activity_photos') || $request->hasFile('activity_photo');
+
+        if ($hasExistingPhotosParam || $hasNewFiles) {
+            $keptPhotos = [];
+            if ($hasExistingPhotosParam) {
+                $requestedExisting = $request->input('existing_photos', []);
+                if (is_array($requestedExisting)) {
+                    foreach ($requestedExisting as $path) {
+                        if (is_string($path)) {
+                            $normalized = $this->matchExistingPhotoPath($path, $currentPhotos);
+                            if ($normalized !== null && ! in_array($normalized, $keptPhotos, true)) {
+                                $keptPhotos[] = $normalized;
+                            }
+                        }
+                    }
+                }
             }
-            $data['activity_photo'] = $request->file('activity_photo')->store('pkl_journal_photos', 'public');
+
+            $newUploaded = [];
+            if ($request->hasFile('activity_photos')) {
+                foreach ($request->file('activity_photos') as $file) {
+                    if ($file && (count($keptPhotos) + count($newUploaded)) < PklJournal::MAX_MULTI_PHOTOS) {
+                        $newUploaded[] = $file->store('pkl_journal_photos', 'public');
+                    }
+                }
+            }
+            if ($request->hasFile('activity_photo') && (count($keptPhotos) + count($newUploaded)) < PklJournal::MAX_MULTI_PHOTOS) {
+                $newUploaded[] = $request->file('activity_photo')->store('pkl_journal_photos', 'public');
+            }
+
+            $finalPhotos = array_slice(array_values(array_unique(array_merge($keptPhotos, $newUploaded))), 0, PklJournal::MAX_MULTI_PHOTOS);
+
+            foreach ($currentPhotos as $oldPath) {
+                if (in_array($oldPath, $finalPhotos, true)) {
+                    continue;
+                }
+                $isSharedLeaveAttachment = $pklJournal->leave_request_id !== null
+                    && str_starts_with($oldPath, 'leave_attachments/');
+                if (! $isSharedLeaveAttachment && Storage::disk('public')->exists($oldPath)) {
+                    Storage::disk('public')->delete($oldPath);
+                }
+            }
+
+            $data['activity_photos'] = ! empty($finalPhotos) ? $finalPhotos : null;
+            $data['activity_photo'] = $finalPhotos[0] ?? null;
         } else {
-            unset($data['activity_photo']);
+            unset($data['activity_photo'], $data['activity_photos']);
         }
+        unset($data['existing_photos']);
 
         $data['edit_logs'] = $pklJournal->appendEditLog(
-            $pklJournal->only(['status', 'work_mode', 'workplace_name', 'activity_description', 'notes', 'activity_photo']),
+            $pklJournal->only(['status', 'work_mode', 'workplace_name', 'activity_description', 'notes', 'activity_photo', 'activity_photos']),
             $data,
             $student->id
         );
@@ -164,5 +220,26 @@ class StudentPklJournalController extends Controller
         $pklJournal->load(['classroom', 'academicEvent', 'dudi', 'placement']);
 
         return $this->successResponse(new PklJournalResource($pklJournal), 'Jurnal PKL berhasil diperbarui');
+    }
+
+    /**
+     * Match a submitted existing photo path or URL back to one of the record's stored relative paths.
+     *
+     * @param  array<int, string>  $currentPhotos
+     */
+    private function matchExistingPhotoPath(string $input, array $currentPhotos): ?string
+    {
+        $trimmed = trim($input);
+        if ($trimmed === '') {
+            return null;
+        }
+
+        foreach ($currentPhotos as $stored) {
+            if ($trimmed === $stored || str_ends_with($trimmed, '/'.$stored) || str_ends_with($trimmed, $stored)) {
+                return $stored;
+            }
+        }
+
+        return null;
     }
 }

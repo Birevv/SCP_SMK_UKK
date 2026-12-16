@@ -110,7 +110,14 @@ class PklJournalsTable
                     ->badge()
                     ->color(fn (?string $state): string => filled($state) ? 'info' : 'gray')
                     ->icon(fn (?string $state): ?string => filled($state) ? 'heroicon-o-arrow-down-tray' : null)
-                    ->formatStateUsing(fn (?string $state): ?string => filled($state) ? 'Download Foto' : null)
+                    ->formatStateUsing(function (?string $state, PklJournal $record): ?string {
+                        $count = count($record->getAllPhotoPaths());
+                        if ($count === 0) {
+                            return null;
+                        }
+
+                        return $count > 1 ? "Lihat {$count} Foto" : 'Download Foto';
+                    })
                     ->placeholder('-')
                     ->action(
                         Action::make('view_pkl_photo')
@@ -118,10 +125,10 @@ class PklJournalsTable
                             ->modalWidth('2xl')
                             ->modalSubmitAction(false)
                             ->modalCancelActionLabel('Tutup')
-                            ->disabled(fn (PklJournal $record): bool => blank($record->activity_photo))
+                            ->disabled(fn (PklJournal $record): bool => empty($record->getAllPhotoPaths()))
                             ->modalContent(fn (PklJournal $record) => view('filament.tables.partials.on-demand-photo-modal', [
-                                'photoPath' => $record->activity_photo,
-                                'downloadUrl' => route('pkl-journals.download-photo', $record),
+                                'photoPaths' => $record->getAllPhotoPaths(),
+                                'downloadUrlBuilder' => fn (int $idx) => route('pkl-journals.download-photo', ['pklJournal' => $record, 'index' => $idx]),
                                 'caption' => 'Bukti Foto PKL '.($record->student?->full_name ?? ''),
                             ]))
                     ),

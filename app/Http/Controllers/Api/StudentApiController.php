@@ -174,8 +174,23 @@ class StudentApiController extends Controller
         $student = $request->user();
         $data = $request->validated();
 
-        if ($request->hasFile('attachment_photo')) {
-            $data['attachment_photo'] = $request->file('attachment_photo')->store('leave_attachments', 'public');
+        $uploadedAttachments = [];
+        if ($request->hasFile('attachment_photos')) {
+            foreach ($request->file('attachment_photos') as $file) {
+                if ($file && count($uploadedAttachments) < LeaveRequest::MAX_MULTI_PHOTOS) {
+                    $uploadedAttachments[] = $file->store('leave_attachments', 'public');
+                }
+            }
+        }
+        if ($request->hasFile('attachment_photo') && count($uploadedAttachments) < LeaveRequest::MAX_MULTI_PHOTOS) {
+            $uploadedAttachments[] = $request->file('attachment_photo')->store('leave_attachments', 'public');
+        }
+
+        if (! empty($uploadedAttachments)) {
+            $data['attachment_photos'] = $uploadedAttachments;
+            $data['attachment_photo'] = $uploadedAttachments[0];
+        } else {
+            unset($data['attachment_photos'], $data['attachment_photo']);
         }
 
         $data['student_id'] = $student->id;

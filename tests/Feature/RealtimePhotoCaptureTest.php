@@ -46,7 +46,7 @@ class RealtimePhotoCaptureTest extends TestCase
 
         Livewire::actingAs($teacher)
             ->test(CreateJournal::class)
-            ->assertFormFieldExists('activity_photo');
+            ->assertFormFieldExists('activity_photos');
     }
 
     public function test_teacher_can_create_journal_with_realtime_photo(): void
@@ -91,7 +91,7 @@ class RealtimePhotoCaptureTest extends TestCase
                 'date' => now()->toDateString(),
                 'teaching_material' => 'Materi Pembelajaran Realtime',
                 'notes' => 'Catatan kelas lancar',
-                'activity_photo' => $photoFile,
+                'activity_photos' => [$photoFile],
             ])
             ->call('create')
             ->assertHasNoFormErrors();
@@ -154,12 +154,12 @@ class RealtimePhotoCaptureTest extends TestCase
                 'record' => $journal->getKey(),
             ])
             ->assertSchemaStateSet([
-                'activity_photo' => $initialPhoto,
+                'activity_photos' => [$initialPhoto],
             ]);
 
-        $component->set('data.activity_photo', []);
+        $component->set('data.activity_photos', []);
         $component->fillForm([
-            'activity_photo' => $newPhoto,
+            'activity_photos' => [$newPhoto],
         ]);
         $component->call('save');
         $component->assertHasNoFormErrors();

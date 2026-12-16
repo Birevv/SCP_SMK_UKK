@@ -105,7 +105,12 @@ class MediaController extends Controller
 
     private function canAccessPklJournalPhoto(User $user, array $candidates): bool
     {
-        $journal = PklJournal::whereIn('activity_photo', $candidates)->first();
+        $journal = PklJournal::where(function ($q) use ($candidates): void {
+            $q->whereIn('activity_photo', $candidates);
+            foreach ($candidates as $candidate) {
+                $q->orWhereJsonContains('activity_photos', $candidate);
+            }
+        })->first();
         if (! $journal) {
             return $this->isStaffRole($user);
         }
@@ -127,7 +132,12 @@ class MediaController extends Controller
             return true;
         }
 
-        $journal = Journal::with('schedule')->whereIn('activity_photo', $candidates)->first();
+        $journal = Journal::with('schedule')->where(function ($q) use ($candidates): void {
+            $q->whereIn('activity_photo', $candidates);
+            foreach ($candidates as $candidate) {
+                $q->orWhereJsonContains('activity_photos', $candidate);
+            }
+        })->first();
         if (! $journal) {
             return false;
         }
@@ -143,7 +153,12 @@ class MediaController extends Controller
 
     private function canAccessLeaveAttachment(User $user, array $candidates): bool
     {
-        $leave = LeaveRequest::with('student')->whereIn('attachment_photo', $candidates)->first();
+        $leave = LeaveRequest::with('student')->where(function ($q) use ($candidates): void {
+            $q->whereIn('attachment_photo', $candidates);
+            foreach ($candidates as $candidate) {
+                $q->orWhereJsonContains('attachment_photos', $candidate);
+            }
+        })->first();
         if (! $leave) {
             return $this->isHomeroomOrBkRole($user);
         }

@@ -57,7 +57,7 @@ class EditPklJournal extends EditRecord
         }
 
         $data['edit_logs'] = $record->appendEditLog(
-            $record->only(['status', 'work_mode', 'workplace_name', 'activity_description', 'notes', 'activity_photo']),
+            $record->only(['status', 'work_mode', 'workplace_name', 'activity_description', 'notes', 'activity_photo', 'activity_photos']),
             $data,
             Auth::id()
         );

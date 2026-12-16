@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\ReasonTypeEnum;
 use App\Observers\LeaveRequestObserver;
+use App\Traits\HasMultiplePhotos;
 use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
@@ -13,6 +14,18 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[ObservedBy(LeaveRequestObserver::class)]
 class LeaveRequest extends Model
 {
+    use HasMultiplePhotos;
+
+    protected function singlePhotoColumn(): string
+    {
+        return 'attachment_photo';
+    }
+
+    protected function multiPhotoColumn(): string
+    {
+        return 'attachment_photos';
+    }
+
     protected $fillable = [
         'student_id',
         'submitted_by',
@@ -20,6 +33,7 @@ class LeaveRequest extends Model
         'end_date',
         'leave_time',
         'attachment_photo',
+        'attachment_photos',
         'reason_type',
         'description',
         'status',
@@ -30,6 +44,7 @@ class LeaveRequest extends Model
     protected $casts = [
         'start_date' => 'date',
         'end_date' => 'date',
+        'attachment_photos' => 'array',
     ];
 
     public static function normalizeReasonType(mixed $value): ?string

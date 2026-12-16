@@ -93,10 +93,23 @@ class JournalController extends Controller
             return $this->errorResponse('Jurnal untuk jadwal mengajar ini pada tanggal yang dipilih sudah pernah diisi.', 422);
         }
 
-        $uploadedPhotoPath = null;
-        if ($request->hasFile('activity_photo')) {
-            $uploadedPhotoPath = $request->file('activity_photo')->store('journal_photos', 'public');
-            $data['activity_photo'] = $uploadedPhotoPath;
+        $uploadedPhotoPaths = [];
+        if ($request->hasFile('activity_photos')) {
+            foreach ($request->file('activity_photos') as $file) {
+                if ($file && count($uploadedPhotoPaths) < Journal::MAX_MULTI_PHOTOS) {
+                    $uploadedPhotoPaths[] = $file->store('journal_photos', 'public');
+                }
+            }
+        }
+        if ($request->hasFile('activity_photo') && count($uploadedPhotoPaths) < Journal::MAX_MULTI_PHOTOS) {
+            $uploadedPhotoPaths[] = $request->file('activity_photo')->store('journal_photos', 'public');
+        }
+
+        if (! empty($uploadedPhotoPaths)) {
+            $data['activity_photos'] = $uploadedPhotoPaths;
+            $data['activity_photo'] = $uploadedPhotoPaths[0];
+        } else {
+            unset($data['activity_photos'], $data['activity_photo']);
         }
 
         $data['teacher_id'] = $teacher->id;
@@ -124,8 +137,10 @@ class JournalController extends Controller
                 return $journal;
             });
         } catch (\Throwable $e) {
-            if ($uploadedPhotoPath && Storage::disk('public')->exists($uploadedPhotoPath)) {
-                Storage::disk('public')->delete($uploadedPhotoPath);
+            foreach ($uploadedPhotoPaths as $path) {
+                if (Storage::disk('public')->exists($path)) {
+                    Storage::disk('public')->delete($path);
+                }
             }
 
             report($e);
@@ -171,23 +186,55 @@ class JournalController extends Controller
 
         $data = $request->validated();
 
-        $uploadedPhotoPath = null;
-        $oldPhotoPath = $journal->activity_photo;
-        if ($request->hasFile('activity_photo')) {
-            $uploadedPhotoPath = $request->file('activity_photo')->store('journal_photos', 'public');
+        $currentPhotos = $journal->getAllPhotoPaths();
+        $hasExistingPhotosParam = $request->exists('existing_photos');
+        $hasNewFiles = $request->hasFile('activity_photos') || $request->hasFile('activity_photo');
+
+        $newUploadedPaths = [];
+        $finalPhotoPaths = null;
+
+        if ($hasExistingPhotosParam || $hasNewFiles) {
+            $keptPhotos = [];
+            if ($hasExistingPhotosParam) {
+                $requestedExisting = $request->input('existing_photos', []);
+                if (is_array($requestedExisting)) {
+                    foreach ($requestedExisting as $path) {
+                        if (is_string($path)) {
+                            $matched = $this->matchExistingPhotoPath($path, $currentPhotos);
+                            if ($matched !== null && ! in_array($matched, $keptPhotos, true)) {
+                                $keptPhotos[] = $matched;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if ($request->hasFile('activity_photos')) {
+                foreach ($request->file('activity_photos') as $file) {
+                    if ($file && (count($keptPhotos) + count($newUploadedPaths)) < Journal::MAX_MULTI_PHOTOS) {
+                        $newUploadedPaths[] = $file->store('journal_photos', 'public');
+                    }
+                }
+            }
+            if ($request->hasFile('activity_photo') && (count($keptPhotos) + count($newUploadedPaths)) < Journal::MAX_MULTI_PHOTOS) {
+                $newUploadedPaths[] = $request->file('activity_photo')->store('journal_photos', 'public');
+            }
+
+            $finalPhotoPaths = array_slice(array_values(array_unique(array_merge($keptPhotos, $newUploadedPaths))), 0, Journal::MAX_MULTI_PHOTOS);
         }
 
         $attendancesData = $data['attendances'] ?? null;
 
         try {
-            DB::transaction(function () use ($journal, $data, $uploadedPhotoPath, $attendancesData) {
+            DB::transaction(function () use ($journal, $data, $finalPhotoPaths, $attendancesData) {
                 $updatePayload = [
                     'teaching_material' => $data['teaching_material'],
                     'notes' => $data['notes'] ?? null,
                 ];
 
-                if ($uploadedPhotoPath !== null) {
-                    $updatePayload['activity_photo'] = $uploadedPhotoPath;
+                if ($finalPhotoPaths !== null) {
+                    $updatePayload['activity_photos'] = ! empty($finalPhotoPaths) ? $finalPhotoPaths : null;
+                    $updatePayload['activity_photo'] = $finalPhotoPaths[0] ?? null;
                 }
 
                 $journal->update($updatePayload);
@@ -209,8 +256,10 @@ class JournalController extends Controller
                 }
             });
         } catch (\Throwable $e) {
-            if ($uploadedPhotoPath && Storage::disk('public')->exists($uploadedPhotoPath)) {
-                Storage::disk('public')->delete($uploadedPhotoPath);
+            foreach ($newUploadedPaths as $path) {
+                if (Storage::disk('public')->exists($path)) {
+                    Storage::disk('public')->delete($path);
+                }
             }
 
             report($e);
@@ -218,8 +267,12 @@ class JournalController extends Controller
             return $this->errorResponse('Gagal memperbarui jurnal dan presensi: '.$e->getMessage(), 500);
         }
 
-        if ($uploadedPhotoPath && $oldPhotoPath && $oldPhotoPath !== $uploadedPhotoPath && Storage::disk('public')->exists($oldPhotoPath)) {
-            Storage::disk('public')->delete($oldPhotoPath);
+        if ($finalPhotoPaths !== null) {
+            foreach ($currentPhotos as $oldPath) {
+                if (! in_array($oldPath, $finalPhotoPaths, true) && Storage::disk('public')->exists($oldPath)) {
+                    Storage::disk('public')->delete($oldPath);
+                }
+            }
         }
 
         $journal->refresh();
@@ -236,5 +289,24 @@ class JournalController extends Controller
     public function storeJournal(StoreJournalRequest $request): JsonResponse
     {
         return $this->store($request);
+    }
+
+    /**
+     * @param  array<int, string>  $currentPhotos
+     */
+    private function matchExistingPhotoPath(string $input, array $currentPhotos): ?string
+    {
+        $trimmed = trim($input);
+        if ($trimmed === '') {
+            return null;
+        }
+
+        foreach ($currentPhotos as $stored) {
+            if ($trimmed === $stored || str_ends_with($trimmed, '/'.$stored) || str_ends_with($trimmed, $stored)) {
+                return $stored;
+            }
+        }
+
+        return null;
     }
 }

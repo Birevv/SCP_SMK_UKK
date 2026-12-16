@@ -165,6 +165,8 @@ class LeaveRequestController extends Controller
                 'duartion_days' => $leaveRequest->start_date && $leaveRequest->end_date ? $leaveRequest->start_date->diffInDays($leaveRequest->end_date) + 1 : null,
                 'description' => $leaveRequest->description,
                 'attachment_url' => $leaveRequest->attachment_photo ? Storage::url($leaveRequest->attachment_photo) : null,
+                'attachment_photos' => $leaveRequest->getAllPhotoPaths(),
+                'attachment_urls' => $leaveRequest->resolveAllPhotoUrls($request->getSchemeAndHttpHost()),
                 'status' => $leaveRequest->status,
                 'rejection_note' => $leaveRequest->rejection_note,
                 'verified_by' => $leaveRequest->verifiedBy?->full_name,

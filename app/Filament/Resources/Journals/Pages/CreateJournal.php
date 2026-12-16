@@ -73,13 +73,13 @@ class CreateJournal extends CreateRecord
 
             if ($journalDate->isAfter($today)) {
                 throw ValidationException::withMessages([
-                    'date' => 'Jurnal mengajar hanya dapat diisi pada hari pembelajaran (hari ini). Pengisian untuk tanggal mendatang / besok tidak diperbolehkan.',
+                    'data.date' => 'Jurnal mengajar hanya dapat diisi pada hari pembelajaran (hari ini). Pengisian untuk tanggal mendatang / besok tidak diperbolehkan.',
                 ]);
             }
 
             if ($journalDate->isBefore($today)) {
                 throw ValidationException::withMessages([
-                    'date' => 'Pengisian jurnal masa lalu tidak diperbolehkan. Jurnal hanya dapat diisi pada hari jadwal mengajar (hari ini).',
+                    'data.date' => 'Pengisian jurnal masa lalu tidak diperbolehkan. Jurnal hanya dapat diisi pada hari jadwal mengajar (hari ini).',
                 ]);
             }
         }

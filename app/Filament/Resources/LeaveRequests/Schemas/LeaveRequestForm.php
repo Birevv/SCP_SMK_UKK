@@ -204,8 +204,10 @@ class LeaveRequestForm
                     ->columnSpanFull()
                     ->label('Keterangan Alasan'),
 
-                RealtimePhotoCapture::make('attachment_photo')
-                    ->label('Lampiran Foto Surat Dokter / Bukti Izin (Realtime)')
+                RealtimePhotoCapture::make('attachment_photos')
+                    ->label('Lampiran Foto Surat Dokter / Bukti Izin (Realtime, Maks. 5 Foto)')
+                    ->multiple()
+                    ->maxFiles(5)
                     ->disk('public')
                     ->directory('leave_attachments')
                     ->visibility('public')
@@ -214,8 +216,9 @@ class LeaveRequestForm
                     ->enableWatermark(false)
                     ->defaultFacingMode('environment')
                     ->captureType('leave_request')
+                    ->formatStateUsing(fn ($state, ?Model $record) => ! empty($state) ? $state : ($record instanceof LeaveRequest ? $record->getAllPhotoPaths() : []))
                     ->columnSpanFull()
-                    ->helperText('Ambil foto surat dokter/bukti izin secara langsung menggunakan kamera perangkat (kamera depan/belakang). Foto wajib diambil secara realtime.')
+                    ->helperText('Ambil hingga 5 foto surat dokter/bukti izin secara langsung menggunakan kamera perangkat (kamera depan/belakang). Minimal 1 foto wajib diambil secara realtime.')
                     ->required()
                     ->validationMessages([
                         'required' => 'Foto bukti / surat perizinan wajib diambil secara realtime.',

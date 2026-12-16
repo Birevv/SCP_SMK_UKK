@@ -23,6 +23,10 @@ class RealtimePhotoCapture extends Field
 
     protected string $captureType = 'journal'; // 'journal' | 'leave_request'
 
+    protected bool $multiple = false;
+
+    protected int $maxFiles = 1;
+
     protected array $acceptedFileTypes = ['image/jpeg', 'image/png', 'image/jpg', 'image/webp'];
 
     protected function setUp(): void
@@ -30,6 +34,26 @@ class RealtimePhotoCapture extends Field
         parent::setUp();
 
         $this->dehydrateStateUsing(function ($state) {
+            if ($this->isMultiple()) {
+                $items = is_array($state) ? $state : (filled($state) ? [$state] : []);
+                $paths = [];
+                foreach ($items as $item) {
+                    if (count($paths) >= $this->getMaxFiles()) {
+                        break;
+                    }
+                    if ($item instanceof UploadedFile) {
+                        $paths[] = $item->store($this->getDirectory(), $this->getDisk());
+                    } elseif (is_string($item) && trim($item) !== '') {
+                        $clean = trim($item);
+                        if (! in_array($clean, $paths, true)) {
+                            $paths[] = $clean;
+                        }
+                    }
+                }
+
+                return empty($paths) ? null : $paths;
+            }
+
             if ($state instanceof UploadedFile) {
                 return $state->store($this->getDirectory(), $this->getDisk());
             }
@@ -45,6 +69,36 @@ class RealtimePhotoCapture extends Field
 
             return $state;
         });
+    }
+
+    public function multiple(bool $multiple = true): static
+    {
+        $this->multiple = $multiple;
+        if ($multiple && $this->maxFiles < 2) {
+            $this->maxFiles = 5;
+        }
+
+        return $this;
+    }
+
+    public function isMultiple(): bool
+    {
+        return $this->multiple;
+    }
+
+    public function maxFiles(int $maxFiles): static
+    {
+        $this->maxFiles = max(1, $maxFiles);
+        if ($this->maxFiles > 1) {
+            $this->multiple = true;
+        }
+
+        return $this;
+    }
+
+    public function getMaxFiles(): int
+    {
+        return $this->maxFiles;
     }
 
     public function disk(string $disk): static

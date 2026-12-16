@@ -38,7 +38,7 @@ class CreatePklJournal extends CreateRecord
 
             if (! $student || (! $student->hasRole('Siswa') && $student->role?->name !== 'Siswa')) {
                 throw ValidationException::withMessages([
-                    'student_id' => 'Silakan pilih siswa PKL yang valid.',
+                    'data.student_id' => 'Silakan pilih siswa PKL yang valid.',
                 ]);
             }
 
@@ -48,7 +48,7 @@ class CreatePklJournal extends CreateRecord
 
             if (! $hasPklPlacement) {
                 throw ValidationException::withMessages([
-                    'student_id' => 'Hanya siswa yang terdaftar pada Penempatan PKL yang dapat diinputkan Jurnal PKL.',
+                    'data.student_id' => 'Hanya siswa yang terdaftar pada Penempatan PKL yang dapat diinputkan Jurnal PKL.',
                 ]);
             }
         } else {
@@ -57,7 +57,7 @@ class CreatePklJournal extends CreateRecord
 
         if (! $student) {
             throw ValidationException::withMessages([
-                'student_id' => 'Data siswa tidak ditemukan.',
+                'data.student_id' => 'Data siswa tidak ditemukan.',
             ]);
         }
 
@@ -71,7 +71,7 @@ class CreatePklJournal extends CreateRecord
             $check = $pklService->canFillForDate($student, $targetDate, Carbon::now('Asia/Jakarta'));
             if (! $check['allowed']) {
                 throw ValidationException::withMessages([
-                    'date' => $check['reason'] ?? 'Pengisian Jurnal PKL tidak diizinkan untuk tanggal ini.',
+                    'data.date' => $check['reason'] ?? 'Pengisian Jurnal PKL tidak diizinkan untuk tanggal ini.',
                 ]);
             }
             $event = $check['event'];
@@ -82,7 +82,7 @@ class CreatePklJournal extends CreateRecord
 
             if ($alreadyExists) {
                 throw ValidationException::withMessages([
-                    'date' => 'Jurnal PKL untuk siswa ini pada tanggal tersebut sudah ada.',
+                    'data.date' => 'Jurnal PKL untuk siswa ini pada tanggal tersebut sudah ada.',
                 ]);
             }
 

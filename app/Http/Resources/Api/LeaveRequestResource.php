@@ -43,6 +43,8 @@ class LeaveRequestResource extends JsonResource
             'leave_time' => $this->leave_time ? substr((string) $this->leave_time, 0, 5) : null,
             'description' => $this->description,
             'attachment_url' => $this->attachment_photo ? Storage::disk('public')->url($this->attachment_photo) : null,
+            'attachment_photos' => $this->getAllPhotoPaths(),
+            'attachment_urls' => $this->resolveAllPhotoUrls($request->getSchemeAndHttpHost()),
             'status' => $this->status,
             'rejection_note' => $this->rejection_note,
             'verified_by' => $this->verifiedBy?->full_name,

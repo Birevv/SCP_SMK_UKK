@@ -3,13 +3,28 @@
 namespace App\Filament\Concerns;
 
 use Filament\Actions\Action;
+use Filament\Notifications\Notification;
+use Illuminate\Validation\ValidationException;
 
 trait HasCreateConfirmation
 {
     public function mountAction(string $name, array $arguments = [], array $context = []): mixed
     {
         if (in_array($name, ['create', 'createAnother'])) {
-            $this->form->validate();
+            try {
+                $this->form->validate();
+            } catch (ValidationException $e) {
+                $firstError = collect($e->errors())->flatten()->first();
+                if ($firstError) {
+                    Notification::make()
+                        ->danger()
+                        ->title('Validasi Belum Lengkap')
+                        ->body((string) $firstError)
+                        ->send();
+                }
+
+                throw $e;
+            }
         }
 
         return parent::mountAction($name, $arguments, $context);
@@ -37,7 +52,19 @@ trait HasCreateConfirmation
             ->modalSubmitActionLabel('Ya, Simpan')
             ->modalCancelActionLabel('Batal / Periksa Kembali')
             ->modalIcon('heroicon-o-check-circle')
-            ->action(fn () => $this->create());
+            ->action(function (Action $action): void {
+                try {
+                    $this->create();
+                } catch (ValidationException $e) {
+                    $firstError = collect($e->errors())->flatten()->first();
+                    Notification::make()
+                        ->danger()
+                        ->title('Gagal Menyimpan Data')
+                        ->body((string) ($firstError ?: 'Periksa kembali isian formulir Anda.'))
+                        ->send();
+                    $action->cancel();
+                }
+            });
     }
 
     protected function getCreateAnotherFormAction(): Action
@@ -51,6 +78,18 @@ trait HasCreateConfirmation
             ->modalSubmitActionLabel('Ya, Simpan & Tambah Lain')
             ->modalCancelActionLabel('Batal / Periksa Kembali')
             ->modalIcon('heroicon-o-check-circle')
-            ->action(fn () => $this->createAnother());
+            ->action(function (Action $action): void {
+                try {
+                    $this->createAnother();
+                } catch (ValidationException $e) {
+                    $firstError = collect($e->errors())->flatten()->first();
+                    Notification::make()
+                        ->danger()
+                        ->title('Gagal Menyimpan Data')
+                        ->body((string) ($firstError ?: 'Periksa kembali isian formulir Anda.'))
+                        ->send();
+                    $action->cancel();
+                }
+            });
     }
 }

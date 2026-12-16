@@ -1,25 +1,80 @@
-<x-filament-forms::field-wrapper :field="$field">
+<x-filament-forms::field-wrapper :field="$field" label-tag="div">
     @php
         $statePath = $getStatePath();
-        $initialState = $getState();
-        if (is_array($initialState)) {
-            $initialState = reset($initialState);
-        }
-        $initialUrl = null;
-        if (is_string($initialState) && trim($initialState) !== '') {
-            $normalizedPath = str_replace('\\', '/', trim($initialState));
+        $rawState = $getState();
+        $isMultiple = method_exists($field, 'isMultiple') ? $field->isMultiple() : false;
+        $maxFiles = method_exists($field, 'getMaxFiles') ? $field->getMaxFiles() : 1;
+
+        $resolvePhotoUrl = static function (string $path): string {
+            $normalizedPath = str_replace('\\', '/', trim($path));
             if (str_starts_with($normalizedPath, 'http://') || str_starts_with($normalizedPath, 'https://')) {
-                $initialUrl = $normalizedPath;
-            } elseif (str_starts_with($normalizedPath, '/storage/')) {
-                $initialUrl = asset(ltrim($normalizedPath, '/'));
-            } elseif (str_starts_with($normalizedPath, 'storage/')) {
-                $initialUrl = asset($normalizedPath);
-            } else {
-                $initialUrl = asset('storage/' . ltrim($normalizedPath, '/'));
+                return $normalizedPath;
             }
+            if (str_starts_with($normalizedPath, '/storage/')) {
+                return asset(ltrim($normalizedPath, '/'));
+            }
+            if (str_starts_with($normalizedPath, 'storage/')) {
+                return asset($normalizedPath);
+            }
+
+            return asset('storage/' . ltrim($normalizedPath, '/'));
+        };
+
+        $rawList = [];
+        if (is_array($rawState)) {
+            foreach ($rawState as $entry) {
+                if (is_string($entry) && trim($entry) !== '') {
+                    $rawList[] = trim($entry);
+                }
+            }
+        } elseif (is_string($rawState) && trim($rawState) !== '') {
+            $rawList[] = trim($rawState);
         }
 
-        $isPdf = $initialState && (str_ends_with(strtolower($initialState), '.pdf') || str_contains(strtolower($initialState), '.pdf'));
+        $formatBytes = static function (?int $bytes): ?string {
+            if ($bytes === null || $bytes <= 0) {
+                return null;
+            }
+            if ($bytes < 1024) {
+                return $bytes . ' B';
+            }
+            if ($bytes < 1048576) {
+                return round($bytes / 1024, 1) . ' KB';
+            }
+
+            return round($bytes / 1048576, 2) . ' MB';
+        };
+
+        $initialItems = [];
+        foreach (array_slice(array_values(array_unique($rawList)), 0, max(1, $maxFiles)) as $p) {
+            $cleanRel = ltrim(str_replace('\\', '/', $p), '/');
+            if (str_starts_with($cleanRel, 'storage/')) {
+                $cleanRel = substr($cleanRel, strlen('storage/'));
+            }
+            $fileSize = null;
+            try {
+                if (\Illuminate\Support\Facades\Storage::disk('public')->exists($cleanRel)) {
+                    $fileSize = \Illuminate\Support\Facades\Storage::disk('public')->size($cleanRel);
+                }
+            } catch (\Throwable) {
+                $fileSize = null;
+            }
+
+            $initialItems[] = [
+                'path' => $p,
+                'url' => $resolvePhotoUrl($p),
+                'isPdf' => str_ends_with(strtolower($p), '.pdf') || str_contains(strtolower($p), '.pdf'),
+                'filename' => basename(str_replace('\\', '/', $p)),
+                'sizeFormatted' => $formatBytes($fileSize),
+                'revealed' => false,
+                'timestamp' => null,
+                'locationLabel' => null,
+            ];
+        }
+
+        $initialState = $initialItems[0]['path'] ?? null;
+        $initialUrl = $initialItems[0]['url'] ?? null;
+        $isPdf = $initialItems[0]['isPdf'] ?? false;
         $directory = method_exists($field, 'getDirectory') ? $field->getDirectory() : 'journal_photos';
         $maxSizeKb = method_exists($field, 'getMaxSize') ? $field->getMaxSize() : 5120;
         $enableWatermark = method_exists($field, 'getEnableWatermark') ? $field->getEnableWatermark() : true;
@@ -35,6 +90,9 @@
             statePath: @js($statePath),
             initialValue: @js(is_string($initialState) ? $initialState : null),
             initialUrl: @js($initialUrl),
+            initialItems: @js($initialItems),
+            isMultiple: @js($isMultiple),
+            maxFiles: @js($maxFiles),
             uploadUrl: @js(route('admin.journals.upload-realtime-photo')),
             reverseGeocodeUrl: @js(route('admin.journals.reverse-geocode')),
             csrfToken: @js(csrf_token()),
@@ -46,6 +104,7 @@
             isDisabled: @js($isDisabled),
         })"
         x-init="initComponent()"
+        data-initial-photo="{{ $initialState ?? '' }}"
         class="scp-cam-wrapper"
     >
         {{-- Hidden Input for Form State Reflection --}}
@@ -58,13 +117,18 @@
         <div class="scp-cam-inline-card">
 
             {{-- 1. KONDISI SUDAH ADA FOTO / LAMPIRAN (PREVIEW HASIL FOTO REALTIME ATAU DOKUMEN) --}}
-            <div x-show="hasItem" x-cloak>
+            <div x-show="hasItem && !isAddingMore" x-cloak>
                 <div class="scp-cam-inline-header">
                     <div class="scp-cam-inline-title">
                         <svg class="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                         </svg>
                         <span>{{ $captureType === 'leave_request' ? 'Lampiran Bukti Perizinan' : ($captureType === 'pkl_journal' ? 'Bukti Foto Kegiatan PKL' : ($captureType === 'pkl_monitoring' ? 'Bukti Foto Monitoring PKL' : 'Bukti Foto Kegiatan Pembelajaran')) }}</span>
+                        <span
+                            x-show="isMultiple"
+                            class="ml-1.5 inline-flex items-center rounded-md bg-emerald-50 dark:bg-emerald-950/50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
+                            x-text="`${items.length} / ${maxFiles} Foto`"
+                        ></span>
                     </div>
                     <div class="flex items-center gap-2 flex-wrap justify-end">
                         <div class="flex flex-col items-end gap-0.5 text-right" x-show="capturedTimestamp || capturedLocationLabel">
@@ -91,6 +155,66 @@
                     </div>
                 </div>
 
+                {{-- Daftar file foto gaya Google Form (nama file, ukuran, lihat, hapus) --}}
+                <div
+                    x-show="items.length > 0"
+                    class="mb-3 space-y-2"
+                >
+                    <template x-for="(item, idx) in items" :key="(item.path || 'item') + '-' + idx">
+                        <div
+                            class="flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5 transition"
+                            :class="activeIndex === idx && isPhotoRevealed
+                                ? 'border-primary-500 bg-primary-50/50 dark:bg-primary-950/30'
+                                : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900'"
+                        >
+                            <div class="flex items-center gap-3 min-w-0 flex-1">
+                                <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
+                                    <svg x-show="!item.isPdf" class="h-5 w-5" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z" />
+                                    </svg>
+                                    <svg x-show="item.isPdf" class="h-5 w-5 text-rose-500" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
+                                    </svg>
+                                </div>
+                                <div class="min-w-0 flex-1">
+                                    <p class="text-xs font-semibold text-gray-900 dark:text-gray-100 truncate m-0" x-text="item.filename || ('Foto ' + (idx + 1))"></p>
+                                    <div class="flex items-center gap-2 text-[11px] text-gray-500 dark:text-gray-400 mt-0.5 flex-wrap">
+                                        <span x-show="item.sizeFormatted" class="font-mono font-medium" x-text="item.sizeFormatted"></span>
+                                        <span x-show="item.sizeFormatted && item.timestamp">&bull;</span>
+                                        <span x-show="item.timestamp" class="font-mono" x-text="item.timestamp"></span>
+                                        <span x-show="!item.sizeFormatted && !item.timestamp" x-text="item.isPdf ? 'Dokumen PDF' : 'Foto tersimpan'"></span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="flex items-center gap-1.5 shrink-0">
+                                <button
+                                    type="button"
+                                    @click="toggleItemPreview(idx)"
+                                    class="scp-cam-link-chip scp-cam-link-chip--neutral cursor-pointer"
+                                >
+                                    <svg class="h-3.5 w-3.5 shrink-0" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z" />
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                    </svg>
+                                    <span x-text="(activeIndex === idx && isPhotoRevealed) ? 'Tutup' : 'Lihat'"></span>
+                                </button>
+
+                                <button
+                                    x-show="!isDisabled"
+                                    type="button"
+                                    @click="removeItemAt(idx)"
+                                    aria-label="Hapus foto ini"
+                                    title="Hapus foto ini"
+                                    class="inline-flex items-center justify-center rounded-lg border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 px-2.5 py-1.5 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-950/70 cursor-pointer min-h-[34px]"
+                                >
+                                    &times;
+                                </button>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+
                 {{-- Preview Display Screen (On-Demand untuk foto tersimpan dari server) --}}
                 @if($isPdf)
                     <div class="scp-cam-inline-viewport" style="aspect-ratio: 16 / 9; max-height: 380px;">
@@ -107,9 +231,9 @@
                         </div>
                     </div>
                 @else
-                    {{-- Kondisi foto tersimpan belum dibuka: tampilkan kartu on-demand yang rapi (0 request gambar) --}}
+                    {{-- Kondisi foto tersimpan belum dibuka (single-photo mode): tampilkan kartu on-demand --}}
                     <div
-                        x-show="!isPhotoRevealed"
+                        x-show="!isMultiple && !isPhotoRevealed"
                         class="scp-cam-saved-box"
                     >
                         <div class="scp-cam-saved-icon">
@@ -231,6 +355,18 @@
                     @if(! $isDisabled)
                     <div class="scp-cam-inline-controls" x-show="!isDisabled">
                         <button
+                            x-show="isMultiple && items.length < maxFiles"
+                            type="button"
+                            @click="startAddingPhoto()"
+                            class="scp-btn-cam-primary"
+                        >
+                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+                            </svg>
+                            <span x-text="`Tambah Foto (${items.length}/${maxFiles})`"></span>
+                        </button>
+
+                        <button
                             type="button"
                             @click="retakePhoto()"
                             class="scp-btn-cam-secondary"
@@ -238,7 +374,7 @@
                             <svg class="h-4 w-4 text-gray-600 dark:text-gray-300" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
                             </svg>
-                            <span>Ambil Ulang Foto</span>
+                            <span x-text="isMultiple && items.length > 1 ? 'Ganti Foto Ini' : 'Ambil Ulang Foto'"></span>
                         </button>
 
                         <button
@@ -249,7 +385,7 @@
                             <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
                             </svg>
-                            <span>Hapus</span>
+                            <span x-text="isMultiple && items.length > 1 ? 'Hapus Foto Ini' : 'Hapus'"></span>
                         </button>
                     </div>
                     @endif
@@ -263,9 +399,9 @@
                 </div>
             @endif
 
-            {{-- 2. KONDISI KAMERA LANGSUNG DITAMPILKAN DI HALAMAN (HANYA SAAT FORM EDIT/CREATE DAN TIDAK ADA FOTO) --}}
+            {{-- 2. KONDISI KAMERA LANGSUNG DITAMPILKAN DI HALAMAN (HANYA SAAT FORM EDIT/CREATE DAN TIDAK ADA FOTO ATAU TAMBAH FOTO) --}}
             @if(! $isDisabled)
-            <div x-show="!hasItem" x-cloak>
+            <div x-show="!hasItem || isAddingMore" x-cloak>
                 <div class="scp-cam-inline-header">
                     <div class="scp-cam-inline-title">
                         <svg class="h-4 w-4 text-primary-600 dark:text-primary-400" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
@@ -273,14 +409,31 @@
                             <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0zM18.75 10.5h.008v.008h-.008V10.5z" />
                         </svg>
                         <span x-text="captureType === 'leave_request' ? 'Foto Surat Izin / Sakit (Realtime)' : (captureType === 'pkl_journal' ? 'Bukti Foto Kegiatan PKL (Realtime)' : (captureType === 'pkl_monitoring' ? 'Bukti Foto Monitoring PKL (Realtime)' : 'Bukti Foto Kegiatan Pembelajaran (Realtime)'))"></span>
+                        <span
+                            x-show="isMultiple"
+                            class="ml-1.5 text-xs font-semibold text-gray-500 dark:text-gray-400"
+                            x-text="`(${items.length}/${maxFiles})`"
+                        ></span>
                     </div>
 
-                    {{-- Info mode kamera saat streaming --}}
-                    <div class="flex items-center gap-2" x-show="isStreaming">
-                        <span class="inline-flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400 font-medium">
-                            <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
-                            <span x-text="currentFacingMode === 'environment' ? 'Kamera Belakang' : 'Kamera Depan'"></span>
-                        </span>
+                    <div class="flex items-center gap-2">
+                        {{-- Tombol batal saat sedang menambah foto ke-2..5 --}}
+                        <button
+                            x-show="isAddingMore && items.length > 0"
+                            type="button"
+                            @click="cancelAddingPhoto()"
+                            class="scp-cam-link-chip scp-cam-link-chip--neutral"
+                        >
+                            <span>Kembali ke Daftar Foto</span>
+                        </button>
+
+                        {{-- Info mode kamera saat streaming --}}
+                        <div class="flex items-center gap-2" x-show="isStreaming">
+                            <span class="inline-flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400 font-medium">
+                                <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
+                                <span x-text="currentFacingMode === 'environment' ? 'Kamera Belakang' : 'Kamera Depan'"></span>
+                            </span>
+                        </div>
                     </div>
                 </div>
 
@@ -428,6 +581,8 @@
                             {{-- Dropdown Pilihan Perangkat (hanya untuk desktop multi-webcam tanpa mode depan/belakang) --}}
                             <div x-show="!canSwitchFacingMode() && availableDevices.length > 1">
                                 <select
+                                    id="scp-cam-device-{{ $getId() }}"
+                                    name="scp_cam_device_{{ $getId() }}"
                                     x-model="selectedDeviceId"
                                     @change="onDeviceSelected()"
                                     :disabled="isCameraLoading || isUploading || isSwitchingCamera"
@@ -488,11 +643,16 @@
     </div>
 
     <script>
-        if (typeof window.scpInlineCameraComponent === 'undefined') {
-            window.scpInlineCameraComponent = function(cfg) {
+        window.scpInlineCameraComponent = function(cfg) {
             return {
                 statePath: cfg.statePath,
                 wireInstance: cfg.wire,
+                isMultiple: Boolean(cfg.isMultiple),
+                maxFiles: Number(cfg.maxFiles || 1),
+                items: Array.isArray(cfg.initialItems) ? cfg.initialItems.slice() : (cfg.initialValue ? [{ path: cfg.initialValue, url: cfg.initialUrl, isPdf: false, revealed: false, timestamp: null, locationLabel: null }] : []),
+                activeIndex: 0,
+                isAddingMore: false,
+                replacingIndex: null,
                 photoValue: cfg.initialValue,
                 itemUrl: cfg.initialUrl,
                 uploadUrl: cfg.uploadUrl,
@@ -505,7 +665,7 @@
                 captureType: cfg.captureType,
                 isDisabled: Boolean(cfg.isDisabled),
 
-                hasItem: Boolean(cfg.initialValue),
+                hasItem: Boolean((Array.isArray(cfg.initialItems) && cfg.initialItems.length > 0) || cfg.initialValue),
                 isPhotoRevealed: false,
                 isPhotoLoading: false,
                 photoLoadError: false,
@@ -563,17 +723,90 @@
                     }
                 },
 
+                selectItem(index) {
+                    if (index < 0 || index >= this.items.length) return;
+                    this.activeIndex = index;
+                    const active = this.items[index];
+                    this.photoValue = active.path;
+                    this.itemUrl = active.url;
+                    this.isPhotoRevealed = Boolean(active.revealed);
+                    this.isPhotoLoading = false;
+                    this.photoLoadError = false;
+                    this.capturedTimestamp = active.timestamp || null;
+                    this.capturedLocationLabel = active.locationLabel || null;
+                },
+
+                toggleItemPreview(index) {
+                    if (index < 0 || index >= this.items.length) return;
+                    const item = this.items[index];
+                    if (item.isPdf && item.url) {
+                        window.open(item.url, '_blank', 'noopener');
+                        return;
+                    }
+                    if (this.activeIndex === index && this.isPhotoRevealed) {
+                        this.hideSavedPhoto();
+                        return;
+                    }
+                    this.activeIndex = index;
+                    this.photoValue = item.path;
+                    this.itemUrl = item.url;
+                    this.capturedTimestamp = item.timestamp || null;
+                    this.capturedLocationLabel = item.locationLabel || null;
+                    this.revealSavedPhoto();
+                },
+
+                startAddingPhoto() {
+                    if (this.isDisabled || !this.isMultiple || this.items.length >= this.maxFiles) return;
+                    this.replacingIndex = null;
+                    this.isAddingMore = true;
+                    this.cameraError = null;
+                    if (this.enableWatermark) {
+                        this.fetchGeolocation(false);
+                    }
+                    this.$nextTick(() => {
+                        this.startStream({
+                            preferredFacing: this.currentFacingMode,
+                            allowGenericFallback: true,
+                        });
+                    });
+                },
+
+                cancelAddingPhoto() {
+                    this.stopCameraStream();
+                    this.isAddingMore = false;
+                    this.replacingIndex = null;
+                },
+
+                removeItemAt(index) {
+                    if (this.isDisabled || index < 0 || index >= this.items.length) return;
+                    if (!confirm('Hapus foto ini dari daftar bukti?')) return;
+                    this.items.splice(index, 1);
+                    if (this.items.length === 0) {
+                        this.resetCaptureAndRestartCamera();
+                        return;
+                    }
+                    const nextIdx = Math.min(this.activeIndex, this.items.length - 1);
+                    this.selectItem(nextIdx);
+                    this.syncLivewire(this.isMultiple ? this.items.map(i => i.path) : this.items[0].path);
+                },
+
                 revealSavedPhoto() {
                     if (!this.itemUrl) return;
                     this.photoLoadError = false;
                     this.isPhotoLoading = true;
                     this.isPhotoRevealed = true;
+                    if (this.items[this.activeIndex]) {
+                        this.items[this.activeIndex].revealed = true;
+                    }
                 },
 
                 hideSavedPhoto() {
                     this.isPhotoRevealed = false;
                     this.isPhotoLoading = false;
                     this.photoLoadError = false;
+                    if (this.items[this.activeIndex]) {
+                        this.items[this.activeIndex].revealed = false;
+                    }
                 },
 
                 toggleSavedPhoto() {
@@ -1200,20 +1433,49 @@
 
                         const result = await response.json();
                         if (result.success) {
-                            this.photoValue = result.path;
-                            this.itemUrl = result.url;
-                            this.hasItem = true;
-                            this.isPhotoRevealed = true;
-                            this.isPhotoLoading = false;
-                            this.photoLoadError = false;
-
                             const now = new Date();
-                            this.capturedTimestamp = now.toLocaleDateString('id-ID', {
+                            const ts = now.toLocaleDateString('id-ID', {
                                 day: '2-digit', month: 'short', year: 'numeric'
                             }) + ' ' + now.toLocaleTimeString('id-ID');
-                            this.capturedLocationLabel = locationLabel;
 
-                            this.syncLivewire(result.path);
+                            const newItem = {
+                                path: result.path,
+                                url: result.url,
+                                filename: result.filename || (result.path ? String(result.path).split('/').pop() : 'foto.jpg'),
+                                sizeFormatted: result.size_formatted || null,
+                                isPdf: false,
+                                revealed: false,
+                                timestamp: ts,
+                                locationLabel: locationLabel,
+                            };
+
+                            if (this.isMultiple) {
+                                if (this.replacingIndex !== null && this.replacingIndex >= 0 && this.replacingIndex < this.items.length) {
+                                    this.items.splice(this.replacingIndex, 1, newItem);
+                                    this.activeIndex = this.replacingIndex;
+                                } else if (this.items.length < this.maxFiles) {
+                                    this.items.push(newItem);
+                                    this.activeIndex = this.items.length - 1;
+                                }
+                                this.replacingIndex = null;
+                                this.isAddingMore = false;
+                                this.hasItem = this.items.length > 0;
+                                this.selectItem(this.activeIndex);
+                                await this.syncLivewire(this.items.map(i => i.path));
+                            } else {
+                                newItem.revealed = true;
+                                this.items = [newItem];
+                                this.activeIndex = 0;
+                                this.photoValue = result.path;
+                                this.itemUrl = result.url;
+                                this.hasItem = true;
+                                this.isPhotoRevealed = true;
+                                this.isPhotoLoading = false;
+                                this.photoLoadError = false;
+                                this.capturedTimestamp = ts;
+                                this.capturedLocationLabel = locationLabel;
+                                await this.syncLivewire(result.path);
+                            }
                         } else {
                             this.isUploading = false;
                             alert('Gagal menyimpan foto: ' + (result.message || 'Terjadi kesalahan'));
@@ -1242,6 +1504,10 @@
 
                 resetCaptureAndRestartCamera() {
                     this.stopCameraStream();
+                    this.items = [];
+                    this.activeIndex = 0;
+                    this.isAddingMore = false;
+                    this.replacingIndex = null;
                     this.photoValue = null;
                     this.itemUrl = null;
                     this.hasItem = false;
@@ -1255,7 +1521,7 @@
                     this.selectedDeviceId = null;
                     this.capturedTimestamp = null;
                     this.capturedLocationLabel = null;
-                    this.syncLivewire(null);
+                    this.syncLivewire(this.isMultiple ? [] : null);
                     if (this.enableWatermark) {
                         this.fetchGeolocation(false);
                     }
@@ -1269,29 +1535,48 @@
 
                 async retakePhoto() {
                     if (this.isDisabled) return;
+                    if (this.isMultiple && this.items.length > 0) {
+                        this.replacingIndex = this.activeIndex;
+                        this.isAddingMore = true;
+                        this.cameraError = null;
+                        if (this.enableWatermark) {
+                            this.fetchGeolocation(false);
+                        }
+                        this.$nextTick(() => {
+                            this.startStream({
+                                preferredFacing: this.currentFacingMode,
+                                allowGenericFallback: true,
+                            });
+                        });
+                        return;
+                    }
                     this.resetCaptureAndRestartCamera();
                 },
 
                 removeItem() {
                     if (this.isDisabled) return;
+                    if (this.isMultiple && this.items.length > 1) {
+                        this.removeItemAt(this.activeIndex);
+                        return;
+                    }
                     if (confirm('Apakah Anda yakin ingin menghapus foto bukti ini dan mengambil foto baru?')) {
                         this.resetCaptureAndRestartCamera();
                     }
                 },
 
-                syncLivewire(value) {
-                    this.photoValue = value;
+                async syncLivewire(value) {
+                    const payload = Array.isArray(value) ? value.map((v) => String(v)) : value;
+                    this.photoValue = Array.isArray(payload) ? (payload[this.activeIndex] || payload[0] || null) : payload;
                     const wire = this.wireInstance || (typeof this.$wire !== 'undefined' ? this.$wire : null) || (window.Livewire && this.$el ? window.Livewire.find(this.$el.closest('[wire\\:id]')?.getAttribute('wire:id')) : null);
                     if (wire) {
                         if (typeof wire.set === 'function') {
-                            wire.set(this.statePath, value, false);
+                            return await wire.set(this.statePath, payload);
                         } else if (typeof wire.$set === 'function') {
-                            wire.$set(this.statePath, value, false);
+                            return await wire.$set(this.statePath, payload);
                         }
                     }
                 }
             };
         };
-        }
     </script>
 </x-filament-forms::field-wrapper>

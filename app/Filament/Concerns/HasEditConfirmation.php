@@ -3,13 +3,28 @@
 namespace App\Filament\Concerns;
 
 use Filament\Actions\Action;
+use Filament\Notifications\Notification;
+use Illuminate\Validation\ValidationException;
 
 trait HasEditConfirmation
 {
     public function mountAction(string $name, array $arguments = [], array $context = []): mixed
     {
         if ($name === 'save') {
-            $this->form->validate();
+            try {
+                $this->form->validate();
+            } catch (ValidationException $e) {
+                $firstError = collect($e->errors())->flatten()->first();
+                if ($firstError) {
+                    Notification::make()
+                        ->danger()
+                        ->title('Validasi Belum Lengkap')
+                        ->body((string) $firstError)
+                        ->send();
+                }
+
+                throw $e;
+            }
         }
 
         return parent::mountAction($name, $arguments, $context);
@@ -32,6 +47,18 @@ trait HasEditConfirmation
             ->modalSubmitActionLabel('Ya, Simpan Perubahan')
             ->modalCancelActionLabel('Batal / Periksa Kembali')
             ->modalIcon('heroicon-o-pencil-square')
-            ->action(fn () => $this->save());
+            ->action(function (Action $action): void {
+                try {
+                    $this->save();
+                } catch (ValidationException $e) {
+                    $firstError = collect($e->errors())->flatten()->first();
+                    Notification::make()
+                        ->danger()
+                        ->title('Gagal Memperbarui Data')
+                        ->body((string) ($firstError ?: 'Periksa kembali isian formulir Anda.'))
+                        ->send();
+                    $action->cancel();
+                }
+            });
     }
 }

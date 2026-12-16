@@ -26,6 +26,20 @@ class StorePklJournalRequest extends FormRequest
             'activity_description' => ['required', 'string'],
             'notes' => ['nullable', 'string'],
             'activity_photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png', 'max:5120'],
+            'activity_photos' => ['nullable', 'array', 'max:5'],
+            'activity_photos.*' => ['image', 'mimes:jpg,jpeg,png', 'max:5120'],
+            'existing_photos' => ['nullable', 'array', 'max:5'],
+            'existing_photos.*' => ['nullable', 'string'],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'activity_photos.max' => 'Maksimal 5 bukti foto kegiatan PKL yang dapat diunggah.',
+            'activity_photos.*.image' => 'Setiap bukti foto kegiatan harus berupa file gambar.',
+            'activity_photos.*.mimes' => 'Format foto kegiatan harus JPG, JPEG, atau PNG.',
+            'activity_photos.*.max' => 'Ukuran setiap foto kegiatan maksimal 5 MB.',
         ];
     }
 }

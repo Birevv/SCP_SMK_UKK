@@ -75,32 +75,39 @@
     </div>
 
     {{-- Bukti Foto Kegiatan Realtime --}}
-    @if ($journal->activity_photo)
+    @php
+        $journalPhotos = $journal->getAllPhotoPaths();
+    @endphp
+    @if (! empty($journalPhotos))
         <div class="p-4 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900">
-            <div class="flex items-center gap-2 mb-3">
-                <x-filament::icon icon="heroicon-o-camera" class="h-4 w-4 text-primary-500" />
-                <h4 class="text-xs font-bold uppercase tracking-wider text-gray-700 dark:text-gray-300">
-                    Bukti Foto Kegiatan (Realtime)
-                </h4>
-            </div>
-            <div class="flex items-center gap-4">
-                <a
-                    href="{{ \Illuminate\Support\Facades\Storage::disk('public')->url($journal->activity_photo) }}"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="block rounded-lg overflow-hidden border border-gray-200 dark:border-gray-800 hover:opacity-90 transition-opacity"
-                >
-                    <img
-                        src="{{ \Illuminate\Support\Facades\Storage::disk('public')->url($journal->activity_photo) }}"
-                        alt="Bukti Foto KBM"
-                        class="h-36 w-auto object-cover rounded-lg"
-                    />
-                </a>
-                <div class="text-xs text-gray-500 dark:text-gray-400 space-y-1">
-                    <p class="font-medium text-gray-700 dark:text-gray-300">Foto diambil langsung via kamera perangkat</p>
-                    <p>Klik foto untuk melihat tampilan ukuran penuh.</p>
+            <div class="flex items-center justify-between gap-2 mb-3">
+                <div class="flex items-center gap-2">
+                    <x-filament::icon icon="heroicon-o-camera" class="h-4 w-4 text-primary-500" />
+                    <h4 class="text-xs font-bold uppercase tracking-wider text-gray-700 dark:text-gray-300">
+                        Bukti Foto Kegiatan (Realtime)
+                    </h4>
                 </div>
+                <span class="text-xs font-medium text-gray-500 dark:text-gray-400">
+                    {{ count($journalPhotos) }} foto
+                </span>
             </div>
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                @foreach ($journalPhotos as $photoPath)
+                    <a
+                        href="{{ \Illuminate\Support\Facades\Storage::disk('public')->url($photoPath) }}"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="block rounded-lg overflow-hidden border border-gray-200 dark:border-gray-800 hover:opacity-90 transition-opacity"
+                    >
+                        <img
+                            src="{{ \Illuminate\Support\Facades\Storage::disk('public')->url($photoPath) }}"
+                            alt="Bukti Foto KBM {{ $loop->iteration }}"
+                            class="h-36 w-full object-cover rounded-lg"
+                        />
+                    </a>
+                @endforeach
+            </div>
+            <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">Klik foto untuk melihat tampilan ukuran penuh.</p>
         </div>
     @endif
 

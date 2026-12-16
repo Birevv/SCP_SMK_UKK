@@ -14,15 +14,19 @@ class PklJournalPhotoController extends Controller
 {
     private const MAX_BULK_DOWNLOAD_ITEMS = 50;
 
-    public function download(PklJournal $pklJournal): BinaryFileResponse
+    public function download(Request $request, PklJournal $pklJournal): BinaryFileResponse
     {
         Gate::authorize('view', $pklJournal);
 
-        if (! $pklJournal->activity_photo) {
+        $allPhotos = $pklJournal->getAllPhotoPaths();
+        $index = max(0, (int) $request->query('index', 0));
+        $selectedPhoto = $allPhotos[$index] ?? $allPhotos[0] ?? null;
+
+        if (! $selectedPhoto) {
             abort(404, 'Bukti foto tidak ditemukan untuk jurnal PKL ini.');
         }
 
-        $relativePath = ltrim(str_replace('\\', '/', $pklJournal->activity_photo), '/');
+        $relativePath = ltrim(str_replace('\\', '/', $selectedPhoto), '/');
         if (str_contains($relativePath, '..') || ! Storage::disk('public')->exists($relativePath)) {
             abort(404, 'File bukti foto tidak ditemukan di penyimpanan server.');
         }
@@ -31,7 +35,8 @@ class PklJournalPhotoController extends Controller
         $ext = pathinfo($absolutePath, PATHINFO_EXTENSION) ?: 'jpg';
         $studentSlug = Str::slug($pklJournal->student?->full_name ?? 'siswa', '_');
         $dateStr = $pklJournal->date?->format('Y-m-d') ?? now()->format('Y-m-d');
-        $downloadName = "PKL_{$studentSlug}_{$dateStr}.{$ext}";
+        $suffix = count($allPhotos) > 1 ? '_'.($index + 1) : '';
+        $downloadName = "PKL_{$studentSlug}_{$dateStr}{$suffix}.{$ext}";
 
         return response()->download($absolutePath, $downloadName);
     }
@@ -84,26 +89,28 @@ class PklJournalPhotoController extends Controller
         $usedNames = [];
 
         foreach ($journals as $journal) {
-            $relativePath = ltrim(str_replace('\\', '/', (string) $journal->activity_photo), '/');
-            if (str_contains($relativePath, '..') || ! Storage::disk('public')->exists($relativePath)) {
-                continue;
+            foreach ($journal->getAllPhotoPaths() as $photoPath) {
+                $relativePath = ltrim(str_replace('\\', '/', $photoPath), '/');
+                if (str_contains($relativePath, '..') || ! Storage::disk('public')->exists($relativePath)) {
+                    continue;
+                }
+
+                $absolutePath = Storage::disk('public')->path($relativePath);
+                $ext = pathinfo($absolutePath, PATHINFO_EXTENSION) ?: 'jpg';
+                $studentSlug = Str::slug($journal->student?->full_name ?? 'siswa', '_');
+                $dateStr = $journal->date?->format('Y-m-d') ?? 'tanggal';
+                $entryName = "PKL_{$studentSlug}_{$dateStr}.{$ext}";
+
+                if (isset($usedNames[$entryName])) {
+                    $usedNames[$entryName]++;
+                    $entryName = "PKL_{$studentSlug}_{$dateStr}_{$usedNames[$entryName]}.{$ext}";
+                } else {
+                    $usedNames[$entryName] = 1;
+                }
+
+                $zip->addFile($absolutePath, $entryName);
+                $added++;
             }
-
-            $absolutePath = Storage::disk('public')->path($relativePath);
-            $ext = pathinfo($absolutePath, PATHINFO_EXTENSION) ?: 'jpg';
-            $studentSlug = Str::slug($journal->student?->full_name ?? 'siswa', '_');
-            $dateStr = $journal->date?->format('Y-m-d') ?? 'tanggal';
-            $entryName = "PKL_{$studentSlug}_{$dateStr}.{$ext}";
-
-            if (isset($usedNames[$entryName])) {
-                $usedNames[$entryName]++;
-                $entryName = "PKL_{$studentSlug}_{$dateStr}_{$usedNames[$entryName]}.{$ext}";
-            } else {
-                $usedNames[$entryName] = 1;
-            }
-
-            $zip->addFile($absolutePath, $entryName);
-            $added++;
         }
 
         $zip->close();

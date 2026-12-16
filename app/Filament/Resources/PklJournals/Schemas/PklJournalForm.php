@@ -111,7 +111,7 @@ class PklJournalForm
                         return 'Dapat diisi pada hari kegiatan atau maksimal 1 hari setelahnya (H+1 pukul 23:59 WIB).';
                     })
                     ->rules([
-                        fn (?Model $record) => function (string $attribute, $value, \Closure $fail) use ($record) {
+                        fn (Get $get, ?Model $record) => function (string $attribute, $value, \Closure $fail) use ($get, $record) {
                             if (! $value) {
                                 return;
                             }
@@ -123,6 +123,18 @@ class PklJournalForm
                             }
 
                             if ($user->hasRole('Super Admin') || $user->role?->name === 'Super Admin') {
+                                $studentId = (int) ($get('student_id') ?? $record?->student_id ?? 0);
+                                if ($studentId > 0) {
+                                    $alreadyExists = PklJournal::where('student_id', $studentId)
+                                        ->whereDate('date', Carbon::parse($value)->toDateString())
+                                        ->when($record?->id, fn ($q) => $q->where('id', '!=', $record->id))
+                                        ->exists();
+
+                                    if ($alreadyExists) {
+                                        $fail('Jurnal PKL untuk siswa ini pada tanggal tersebut sudah ada.');
+                                    }
+                                }
+
                                 return;
                             }
 
@@ -216,8 +228,10 @@ class PklJournalForm
                     ->label('Catatan Tambahan / Kendala')
                     ->placeholder('Opsional: catat kendala, instruksi pembimbing lapangan, atau keterangan izin/sakit.'),
 
-                RealtimePhotoCapture::make('activity_photo')
+                RealtimePhotoCapture::make('activity_photos')
                     ->image()
+                    ->multiple()
+                    ->maxFiles(5)
                     ->disk('public')
                     ->directory('pkl_journal_photos')
                     ->visibility('public')
@@ -225,9 +239,10 @@ class PklJournalForm
                     ->enableWatermark(true)
                     ->defaultFacingMode('environment')
                     ->captureType('pkl_journal')
+                    ->formatStateUsing(fn ($state, ?Model $record) => ! empty($state) ? $state : ($record instanceof PklJournal ? $record->getAllPhotoPaths() : []))
                     ->columnSpanFull()
-                    ->label('Bukti Foto Kegiatan PKL (Realtime)')
-                    ->helperText('Ambil foto kegiatan PKL secara langsung menggunakan kamera perangkat. Wajib diambil saat status Hadir.')
+                    ->label('Bukti Foto Kegiatan PKL (Realtime, Maks. 5 Foto)')
+                    ->helperText('Ambil hingga 5 foto kegiatan PKL secara langsung menggunakan kamera perangkat. Minimal 1 foto wajib diambil saat status Hadir.')
                     ->required(fn (Get $get) => ! app()->runningUnitTests() && ($get('status') ?? 'Hadir') === 'Hadir')
                     ->validationMessages([
                         'required' => 'Bukti foto kegiatan PKL wajib diambil secara realtime.',

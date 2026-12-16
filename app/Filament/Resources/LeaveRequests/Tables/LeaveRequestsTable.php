@@ -91,7 +91,14 @@ class LeaveRequestsTable
                     ->badge()
                     ->color(fn (?string $state): string => filled($state) ? 'info' : 'gray')
                     ->icon(fn (?string $state): ?string => filled($state) ? 'heroicon-o-arrow-down-tray' : null)
-                    ->formatStateUsing(fn (?string $state): ?string => filled($state) ? 'Download Foto' : null)
+                    ->formatStateUsing(function (?string $state, LeaveRequest $record): ?string {
+                        $count = count($record->getAllPhotoPaths());
+                        if ($count === 0) {
+                            return null;
+                        }
+
+                        return $count > 1 ? "Lihat {$count} Foto" : 'Download Foto';
+                    })
                     ->placeholder('-')
                     ->toggleable()
                     ->action(
@@ -100,9 +107,9 @@ class LeaveRequestsTable
                             ->modalWidth('2xl')
                             ->modalSubmitAction(false)
                             ->modalCancelActionLabel('Tutup')
-                            ->disabled(fn (LeaveRequest $record): bool => blank($record->attachment_photo))
+                            ->disabled(fn (LeaveRequest $record): bool => empty($record->getAllPhotoPaths()))
                             ->modalContent(fn (LeaveRequest $record) => view('filament.tables.partials.on-demand-photo-modal', [
-                                'photoPath' => $record->attachment_photo,
+                                'photoPaths' => $record->getAllPhotoPaths(),
                                 'caption' => 'Lampiran Bukti Perizinan',
                             ]))
                     ),

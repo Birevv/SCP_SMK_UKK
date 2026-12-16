@@ -2,12 +2,24 @@
 
 namespace App\Models;
 
+use App\Traits\HasMultiplePhotos;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\Storage;
 
 class PklMonitoringReport extends Model
 {
+    use HasMultiplePhotos;
+
+    protected function singlePhotoColumn(): string
+    {
+        return 'activity_photo';
+    }
+
+    protected function multiPhotoColumn(): string
+    {
+        return 'activity_photos';
+    }
     public const STAGES = [
         'Penyerahan' => 'Penyerahan',
         'Monitoring 1' => 'Monitoring 1',
@@ -24,19 +36,23 @@ class PklMonitoringReport extends Model
         'stage',
         'notes',
         'activity_photo',
+        'activity_photos',
         'submitted_at',
     ];
 
     protected $casts = [
         'date' => 'date',
         'submitted_at' => 'datetime',
+        'activity_photos' => 'array',
     ];
 
     protected static function booted(): void
     {
         static::deleting(function (PklMonitoringReport $report): void {
-            if ($report->activity_photo && Storage::disk('public')->exists($report->activity_photo)) {
-                Storage::disk('public')->delete($report->activity_photo);
+            foreach ($report->getAllPhotoPaths() as $path) {
+                if (Storage::disk('public')->exists($path)) {
+                    Storage::disk('public')->delete($path);
+                }
             }
         });
     }

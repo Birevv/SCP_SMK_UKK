@@ -91,11 +91,11 @@ class ViewActionPhotoTest extends TestCase
         $schema->fill($leaveRequest->toArray());
 
         $photoField = collect($schema->getComponents(withHidden: true))->first(function ($c) {
-            return method_exists($c, 'getName') && $c->getName() === 'attachment_photo';
+            return method_exists($c, 'getName') && $c->getName() === 'attachment_photos';
         });
 
         $this->assertNotNull($photoField);
-        $this->assertEquals('leave_attachments/surat_dokter_bima.jpg', $photoField->getState());
+        $this->assertEquals(['leave_attachments/surat_dokter_bima.jpg'], $photoField->getState());
 
         view()->share('errors', new \Illuminate\Support\ViewErrorBag());
         $renderedHtml = $photoField->render()->render();
@@ -136,11 +136,11 @@ class ViewActionPhotoTest extends TestCase
         $schema->fill($journal->toArray());
 
         $photoField = collect($schema->getComponents(withHidden: true))->first(function ($c) {
-            return method_exists($c, 'getName') && $c->getName() === 'activity_photo';
+            return method_exists($c, 'getName') && $c->getName() === 'activity_photos';
         });
 
         $this->assertNotNull($photoField);
-        $this->assertEquals('journal_photos/kbm_kelas_rpl.jpg', $photoField->getState());
+        $this->assertEquals(['journal_photos/kbm_kelas_rpl.jpg'], $photoField->getState());
 
         view()->share('errors', new \Illuminate\Support\ViewErrorBag());
         $renderedHtml = $photoField->render()->render();
@@ -170,7 +170,7 @@ class ViewActionPhotoTest extends TestCase
         $schema->fill($leaveRequest->toArray());
 
         $photoField = collect($schema->getComponents(withHidden: true))->first(function ($c) {
-            return method_exists($c, 'getName') && $c->getName() === 'attachment_photo';
+            return method_exists($c, 'getName') && $c->getName() === 'attachment_photos';
         });
 
         view()->share('errors', new \Illuminate\Support\ViewErrorBag());

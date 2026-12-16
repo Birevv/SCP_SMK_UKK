@@ -54,8 +54,10 @@ class LeaveRequestObserver
             PklJournal::where('leave_request_id', $leaveRequest->id)->delete();
         }
 
-        if ($leaveRequest->attachment_photo && Storage::disk('public')->exists($leaveRequest->attachment_photo)) {
-            Storage::disk('public')->delete($leaveRequest->attachment_photo);
+        foreach ($leaveRequest->getAllPhotoPaths() as $path) {
+            if (Storage::disk('public')->exists($path)) {
+                Storage::disk('public')->delete($path);
+            }
         }
     }
 
@@ -201,7 +203,11 @@ class LeaveRequestObserver
             : '';
         $notes = "Otomatis tersinkronisasi dari Surat Izin / Sakit ({$statusText}){$timeSuffix}.";
 
-        $photoPath = $this->resolveImageAttachment($leaveRequest->attachment_photo);
+        $hasActivityPhotosCol = Schema::hasColumn('pkl_journals', 'activity_photos');
+        $imageAttachments = array_values(array_filter(
+            array_map(fn (string $p) => $this->resolveImageAttachment($p), $leaveRequest->getAllPhotoPaths())
+        ));
+        $photoPath = $imageAttachments[0] ?? null;
         $classroomId = $student->classroom?->id ?? $student->classroom_id;
         $academicYearId = $activePlacement?->academic_year_id ?? AcademicYear::getActiveId();
         $workplaceName = $activePlacement?->dudi?->name;
@@ -214,7 +220,7 @@ class LeaveRequestObserver
             if ($existing) {
                 // Hanya perbarui jika jurnal pada tanggal tersebut memang dibuat otomatis dari izin ini
                 if ((int) ($existing->leave_request_id ?? 0) === (int) $leaveRequest->id) {
-                    $existing->update([
+                    $updateData = [
                         'classroom_id' => $classroomId ?? $existing->classroom_id,
                         'academic_year_id' => $academicYearId ?? $existing->academic_year_id,
                         'academic_event_id' => $pklEvent?->id ?? $existing->academic_event_id,
@@ -229,13 +235,17 @@ class LeaveRequestObserver
                         'validation_status' => $validationStatus,
                         'validated_by' => $isApproved ? $leaveRequest->verified_by : null,
                         'validated_at' => $isApproved ? ($existing->validated_at ?? Carbon::now('Asia/Jakarta')) : null,
-                    ]);
+                    ];
+                    if ($hasActivityPhotosCol) {
+                        $updateData['activity_photos'] = ! empty($imageAttachments) ? $imageAttachments : $existing->activity_photos;
+                    }
+                    $existing->update($updateData);
                 }
 
                 continue;
             }
 
-            PklJournal::create([
+            $createData = [
                 'student_id' => $student->id,
                 'classroom_id' => $classroomId,
                 'academic_year_id' => $academicYearId,
@@ -254,7 +264,11 @@ class LeaveRequestObserver
                 'validation_status' => $validationStatus,
                 'validated_by' => $isApproved ? $leaveRequest->verified_by : null,
                 'validated_at' => $isApproved ? Carbon::now('Asia/Jakarta') : null,
-            ]);
+            ];
+            if ($hasActivityPhotosCol) {
+                $createData['activity_photos'] = ! empty($imageAttachments) ? $imageAttachments : null;
+            }
+            PklJournal::create($createData);
         }
     }
 

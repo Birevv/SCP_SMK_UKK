@@ -6,6 +6,25 @@ function scpInlineCameraComponent(cfg) {
     return {
         statePath: cfg.statePath,
         wireInstance: cfg.wire,
+        isMultiple: Boolean(cfg.isMultiple),
+        maxFiles: Number(cfg.maxFiles || 1),
+        items: Array.isArray(cfg.initialItems)
+            ? cfg.initialItems.slice()
+            : (cfg.initialValue
+                ? [{
+                    path: cfg.initialValue,
+                    url: cfg.initialUrl,
+                    filename: String(cfg.initialValue).split('/').pop(),
+                    sizeFormatted: null,
+                    isPdf: false,
+                    revealed: false,
+                    timestamp: null,
+                    locationLabel: null,
+                }]
+                : []),
+        activeIndex: 0,
+        isAddingMore: false,
+        replacingIndex: null,
         photoValue: cfg.initialValue,
         itemUrl: cfg.initialUrl,
         uploadUrl: cfg.uploadUrl,
@@ -18,7 +37,7 @@ function scpInlineCameraComponent(cfg) {
         captureType: cfg.captureType,
         isDisabled: Boolean(cfg.isDisabled),
 
-        hasItem: Boolean(cfg.initialValue),
+        hasItem: Boolean((Array.isArray(cfg.initialItems) && cfg.initialItems.length > 0) || cfg.initialValue),
         isPhotoRevealed: false,
         isPhotoLoading: false,
         photoLoadError: false,
@@ -76,17 +95,90 @@ function scpInlineCameraComponent(cfg) {
             }
         },
 
+        selectItem(index) {
+            if (index < 0 || index >= this.items.length) return;
+            this.activeIndex = index;
+            const active = this.items[index];
+            this.photoValue = active.path;
+            this.itemUrl = active.url;
+            this.isPhotoRevealed = Boolean(active.revealed);
+            this.isPhotoLoading = false;
+            this.photoLoadError = false;
+            this.capturedTimestamp = active.timestamp || null;
+            this.capturedLocationLabel = active.locationLabel || null;
+        },
+
+        toggleItemPreview(index) {
+            if (index < 0 || index >= this.items.length) return;
+            const item = this.items[index];
+            if (item.isPdf && item.url) {
+                window.open(item.url, '_blank', 'noopener');
+                return;
+            }
+            if (this.activeIndex === index && this.isPhotoRevealed) {
+                this.hideSavedPhoto();
+                return;
+            }
+            this.activeIndex = index;
+            this.photoValue = item.path;
+            this.itemUrl = item.url;
+            this.capturedTimestamp = item.timestamp || null;
+            this.capturedLocationLabel = item.locationLabel || null;
+            this.revealSavedPhoto();
+        },
+
+        startAddingPhoto() {
+            if (this.isDisabled || !this.isMultiple || this.items.length >= this.maxFiles) return;
+            this.replacingIndex = null;
+            this.isAddingMore = true;
+            this.cameraError = null;
+            if (this.enableWatermark) {
+                this.fetchGeolocation(false);
+            }
+            this.$nextTick(() => {
+                this.startStream({
+                    preferredFacing: this.currentFacingMode,
+                    allowGenericFallback: true,
+                });
+            });
+        },
+
+        cancelAddingPhoto() {
+            this.stopCameraStream();
+            this.isAddingMore = false;
+            this.replacingIndex = null;
+        },
+
+        removeItemAt(index) {
+            if (this.isDisabled || index < 0 || index >= this.items.length) return;
+            if (!confirm('Hapus foto ini dari daftar bukti?')) return;
+            this.items.splice(index, 1);
+            if (this.items.length === 0) {
+                this.resetCaptureAndRestartCamera();
+                return;
+            }
+            const nextIdx = Math.min(this.activeIndex, this.items.length - 1);
+            this.selectItem(nextIdx);
+            this.syncLivewire(this.isMultiple ? this.items.map(i => i.path) : this.items[0].path);
+        },
+
         revealSavedPhoto() {
             if (!this.itemUrl) return;
             this.photoLoadError = false;
             this.isPhotoLoading = true;
             this.isPhotoRevealed = true;
+            if (this.items[this.activeIndex]) {
+                this.items[this.activeIndex].revealed = true;
+            }
         },
 
         hideSavedPhoto() {
             this.isPhotoRevealed = false;
             this.isPhotoLoading = false;
             this.photoLoadError = false;
+            if (this.items[this.activeIndex]) {
+                this.items[this.activeIndex].revealed = false;
+            }
         },
 
         toggleSavedPhoto() {
@@ -708,20 +800,49 @@ function scpInlineCameraComponent(cfg) {
 
                 const result = await response.json();
                 if (result.success) {
-                    this.photoValue = result.path;
-                    this.itemUrl = result.url;
-                    this.hasItem = true;
-                    this.isPhotoRevealed = true;
-                    this.isPhotoLoading = false;
-                    this.photoLoadError = false;
-
                     const now = new Date();
-                    this.capturedTimestamp = now.toLocaleDateString('id-ID', {
+                    const ts = now.toLocaleDateString('id-ID', {
                         day: '2-digit', month: 'short', year: 'numeric'
                     }) + ' ' + now.toLocaleTimeString('id-ID');
-                    this.capturedLocationLabel = locationLabel;
 
-                    this.syncLivewire(result.path);
+                    const newItem = {
+                        path: result.path,
+                        url: result.url,
+                        filename: result.filename || (result.path ? String(result.path).split('/').pop() : 'foto.jpg'),
+                        sizeFormatted: result.size_formatted || null,
+                        isPdf: false,
+                        revealed: false,
+                        timestamp: ts,
+                        locationLabel: locationLabel,
+                    };
+
+                    if (this.isMultiple) {
+                        if (this.replacingIndex !== null && this.replacingIndex >= 0 && this.replacingIndex < this.items.length) {
+                            this.items.splice(this.replacingIndex, 1, newItem);
+                            this.activeIndex = this.replacingIndex;
+                        } else if (this.items.length < this.maxFiles) {
+                            this.items.push(newItem);
+                            this.activeIndex = this.items.length - 1;
+                        }
+                        this.replacingIndex = null;
+                        this.isAddingMore = false;
+                        this.hasItem = this.items.length > 0;
+                        this.selectItem(this.activeIndex);
+                        await this.syncLivewire(this.items.map(i => i.path));
+                    } else {
+                        newItem.revealed = true;
+                        this.items = [newItem];
+                        this.activeIndex = 0;
+                        this.photoValue = result.path;
+                        this.itemUrl = result.url;
+                        this.hasItem = true;
+                        this.isPhotoRevealed = true;
+                        this.isPhotoLoading = false;
+                        this.photoLoadError = false;
+                        this.capturedTimestamp = ts;
+                        this.capturedLocationLabel = locationLabel;
+                        await this.syncLivewire(result.path);
+                    }
                 } else {
                     alert('Gagal menyimpan foto: ' + (result.message || 'Terjadi kesalahan'));
                     this.startStream();
@@ -735,50 +856,77 @@ function scpInlineCameraComponent(cfg) {
             }
         },
 
-        async retakePhoto() {
-            if (this.isDisabled) return;
+        resetCaptureAndRestartCamera() {
+            this.stopCameraStream();
+            this.items = [];
+            this.activeIndex = 0;
+            this.isAddingMore = false;
+            this.replacingIndex = null;
             this.photoValue = null;
             this.itemUrl = null;
             this.hasItem = false;
             this.isPhotoRevealed = false;
             this.isPhotoLoading = false;
             this.photoLoadError = false;
+            this.isUploading = false;
+            this.isCameraLoading = false;
+            this.isSwitchingCamera = false;
+            this.cameraError = null;
+            this.selectedDeviceId = null;
             this.capturedTimestamp = null;
             this.capturedLocationLabel = null;
-            this.syncLivewire(null);
+            this.syncLivewire(this.isMultiple ? [] : null);
             if (this.enableWatermark) {
                 this.fetchGeolocation(false);
             }
-            await this.startStream();
+            this.$nextTick(() => {
+                this.startStream({
+                    preferredFacing: this.currentFacingMode,
+                    allowGenericFallback: true,
+                });
+            });
+        },
+
+        async retakePhoto() {
+            if (this.isDisabled) return;
+            if (this.isMultiple && this.items.length > 0) {
+                this.replacingIndex = this.activeIndex;
+                this.isAddingMore = true;
+                this.cameraError = null;
+                if (this.enableWatermark) {
+                    this.fetchGeolocation(false);
+                }
+                this.$nextTick(() => {
+                    this.startStream({
+                        preferredFacing: this.currentFacingMode,
+                        allowGenericFallback: true,
+                    });
+                });
+                return;
+            }
+            this.resetCaptureAndRestartCamera();
         },
 
         removeItem() {
             if (this.isDisabled) return;
+            if (this.isMultiple && this.items.length > 1) {
+                this.removeItemAt(this.activeIndex);
+                return;
+            }
             if (confirm('Apakah Anda yakin ingin menghapus foto bukti ini dan mengambil foto baru?')) {
-                this.photoValue = null;
-                this.itemUrl = null;
-                this.hasItem = false;
-                this.isPhotoRevealed = false;
-                this.isPhotoLoading = false;
-                this.photoLoadError = false;
-                this.capturedTimestamp = null;
-                this.capturedLocationLabel = null;
-                this.syncLivewire(null);
-                if (this.enableWatermark) {
-                    this.fetchGeolocation(false);
-                }
-                this.startStream();
+                this.resetCaptureAndRestartCamera();
             }
         },
 
-        syncLivewire(value) {
-            this.photoValue = value;
+        async syncLivewire(value) {
+            const payload = Array.isArray(value) ? value.map((v) => String(v)) : value;
+            this.photoValue = Array.isArray(payload) ? (payload[this.activeIndex] || payload[0] || null) : payload;
             const wire = this.wireInstance || (typeof this.$wire !== 'undefined' ? this.$wire : null) || (window.Livewire && this.$el ? window.Livewire.find(this.$el.closest('[wire\\:id]')?.getAttribute('wire:id')) : null);
             if (wire) {
                 if (typeof wire.set === 'function') {
-                    wire.set(this.statePath, value);
+                    return await wire.set(this.statePath, payload);
                 } else if (typeof wire.$set === 'function') {
-                    wire.$set(this.statePath, value);
+                    return await wire.$set(this.statePath, payload);
                 }
             }
         }

@@ -68,7 +68,14 @@ class JournalsTable
                     ->badge()
                     ->color(fn (?string $state): string => filled($state) ? 'info' : 'gray')
                     ->icon(fn (?string $state): ?string => filled($state) ? 'heroicon-o-arrow-down-tray' : null)
-                    ->formatStateUsing(fn (?string $state): ?string => filled($state) ? 'Download Foto' : null)
+                    ->formatStateUsing(function (?string $state, Journal $record): ?string {
+                        $count = count($record->getAllPhotoPaths());
+                        if ($count === 0) {
+                            return null;
+                        }
+
+                        return $count > 1 ? "Lihat {$count} Foto" : 'Download Foto';
+                    })
                     ->placeholder('-')
                     ->action(
                         Action::make('view_journal_photo')
@@ -76,9 +83,9 @@ class JournalsTable
                             ->modalWidth('2xl')
                             ->modalSubmitAction(false)
                             ->modalCancelActionLabel('Tutup')
-                            ->disabled(fn (Journal $record): bool => blank($record->activity_photo))
+                            ->disabled(fn (Journal $record): bool => empty($record->getAllPhotoPaths()))
                             ->modalContent(fn (Journal $record) => view('filament.tables.partials.on-demand-photo-modal', [
-                                'photoPath' => $record->activity_photo,
+                                'photoPaths' => $record->getAllPhotoPaths(),
                                 'caption' => 'Bukti Foto Kegiatan Pembelajaran',
                             ]))
                     ),

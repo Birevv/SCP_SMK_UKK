@@ -234,8 +234,10 @@ class PklMonitoringReportResource extends Resource
                     ->columnSpanFull()
                     ->helperText('Isi keterangan ini akan dicetak langsung pada kolom Keterangan di Lembar Monitoring Pembimbing Sekolah.'),
 
-                RealtimePhotoCapture::make('activity_photo')
+                RealtimePhotoCapture::make('activity_photos')
                     ->image()
+                    ->multiple()
+                    ->maxFiles(5)
                     ->disk('public')
                     ->directory('pkl_monitoring_photos')
                     ->visibility('public')
@@ -243,9 +245,10 @@ class PklMonitoringReportResource extends Resource
                     ->enableWatermark(true)
                     ->defaultFacingMode('environment')
                     ->captureType('pkl_monitoring')
+                    ->formatStateUsing(fn ($state, ?PklMonitoringReport $record) => ! empty($state) ? $state : ($record ? $record->getAllPhotoPaths() : []))
                     ->columnSpanFull()
-                    ->label('Dokumentasi Foto Kunjungan / Monitoring (Opsional)')
-                    ->helperText('Ambil foto bukti kunjungan monitoring secara langsung jika tersedia.'),
+                    ->label('Dokumentasi Foto Kunjungan / Monitoring (Opsional, Maks. 5 Foto)')
+                    ->helperText('Ambil hingga 5 foto bukti kunjungan monitoring secara langsung jika tersedia.'),
             ]);
     }
 
@@ -291,7 +294,14 @@ class PklMonitoringReportResource extends Resource
                     ->badge()
                     ->color(fn (?string $state): string => filled($state) ? 'info' : 'gray')
                     ->icon(fn (?string $state): ?string => filled($state) ? 'heroicon-o-arrow-down-tray' : null)
-                    ->formatStateUsing(fn (?string $state): ?string => filled($state) ? 'Download Foto' : null)
+                    ->formatStateUsing(function (?string $state, PklMonitoringReport $record): ?string {
+                        $count = count($record->getAllPhotoPaths());
+                        if ($count === 0) {
+                            return null;
+                        }
+
+                        return $count > 1 ? "Lihat {$count} Foto" : 'Download Foto';
+                    })
                     ->placeholder('-')
                     ->toggleable()
                     ->action(
@@ -300,9 +310,9 @@ class PklMonitoringReportResource extends Resource
                             ->modalWidth('2xl')
                             ->modalSubmitAction(false)
                             ->modalCancelActionLabel('Tutup')
-                            ->disabled(fn (PklMonitoringReport $record): bool => blank($record->activity_photo))
+                            ->disabled(fn (PklMonitoringReport $record): bool => empty($record->getAllPhotoPaths()))
                             ->modalContent(fn (PklMonitoringReport $record) => view('filament.tables.partials.on-demand-photo-modal', [
-                                'photoPath' => $record->activity_photo,
+                                'photoPaths' => $record->getAllPhotoPaths(),
                                 'caption' => 'Foto Monitoring PKL '.($record->dudi?->name ?? ''),
                             ]))
                     ),

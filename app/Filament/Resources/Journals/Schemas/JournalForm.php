@@ -237,8 +237,10 @@ class JournalForm
                     ->columnSpanFull()
                     ->label('Catatan Tambahan / Kendala'),
 
-                RealtimePhotoCapture::make('activity_photo')
+                RealtimePhotoCapture::make('activity_photos')
                     ->image()
+                    ->multiple()
+                    ->maxFiles(5)
                     ->disk('public')
                     ->directory('journal_photos')
                     ->visibility('public')
@@ -246,9 +248,10 @@ class JournalForm
                     ->enableWatermark(true)
                     ->defaultFacingMode('environment')
                     ->captureType('journal')
+                    ->formatStateUsing(fn ($state, ?Model $record) => ! empty($state) ? $state : ($record instanceof Journal ? $record->getAllPhotoPaths() : []))
                     ->columnSpanFull()
-                    ->label('Bukti Foto Kegiatan Pembelajaran (Realtime)')
-                    ->helperText('Ambil foto kegiatan pembelajaran secara langsung menggunakan kamera perangkat (kamera depan/belakang). Foto wajib diambil secara realtime.')
+                    ->label('Bukti Foto Kegiatan Pembelajaran (Realtime, Maks. 5 Foto)')
+                    ->helperText('Ambil hingga 5 foto kegiatan pembelajaran secara langsung menggunakan kamera perangkat (kamera depan/belakang). Minimal 1 foto wajib diambil secara realtime.')
                     ->required(fn () => ! app()->runningUnitTests())
                     ->validationMessages([
                         'required' => 'Bukti foto kegiatan mengajar wajib diambil secara realtime.',

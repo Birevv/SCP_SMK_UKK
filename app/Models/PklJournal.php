@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Traits\HasMultiplePhotos;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Filesystem\FilesystemAdapter;
@@ -9,6 +10,17 @@ use Illuminate\Support\Facades\Storage;
 
 class PklJournal extends Model
 {
+    use HasMultiplePhotos;
+
+    protected function singlePhotoColumn(): string
+    {
+        return 'activity_photo';
+    }
+
+    protected function multiPhotoColumn(): string
+    {
+        return 'activity_photos';
+    }
     public const WORK_MODES = [
         'WFO' => 'WFO (Work From Office)',
         'WFA' => 'WFA (Work From Anywhere)',
@@ -30,6 +42,7 @@ class PklJournal extends Model
         'workplace_name',
         'activity_description',
         'activity_photo',
+        'activity_photos',
         'notes',
         'submitted_at',
         'validation_status',
@@ -45,6 +58,7 @@ class PklJournal extends Model
         'validated_at' => 'datetime',
         'edited_at' => 'datetime',
         'edit_logs' => 'array',
+        'activity_photos' => 'array',
     ];
 
     protected static function booted(): void
@@ -105,7 +119,7 @@ class PklJournal extends Model
 
     public function appendEditLog(array $oldValues, array $newValues, ?int $editedBy = null): array
     {
-        $trackedFields = ['status', 'work_mode', 'workplace_name', 'activity_description', 'notes', 'activity_photo'];
+        $trackedFields = ['status', 'work_mode', 'workplace_name', 'activity_description', 'notes', 'activity_photo', 'activity_photos'];
         $changes = [];
 
         foreach ($trackedFields as $field) {

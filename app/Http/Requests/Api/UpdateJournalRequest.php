@@ -42,6 +42,10 @@ class UpdateJournalRequest extends FormRequest
             'teaching_material' => ['required', 'string', 'max:1000'],
             'notes' => ['nullable', 'string', 'max:500'],
             'activity_photo' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png', 'max:5120'],
+            'activity_photos' => ['nullable', 'array', 'max:5'],
+            'activity_photos.*' => ['file', 'image', 'mimes:jpg,jpeg,png', 'max:5120'],
+            'existing_photos' => ['nullable', 'array', 'max:5'],
+            'existing_photos.*' => ['nullable', 'string'],
             'attendances' => ['sometimes', 'array', 'min:1'],
             'attendances.*.student_id' => ['required_with:attendances', 'integer', 'exists:users,id'],
             'attendances.*.status' => ['required_with:attendances', 'in:Hadir,Izin,Sakit,Alpa'],
@@ -56,6 +60,10 @@ class UpdateJournalRequest extends FormRequest
             'activity_photo.image' => 'Bukti foto kegiatan harus berupa file gambar.',
             'activity_photo.mimes' => 'Format foto kegiatan harus JPG, JPEG, atau PNG.',
             'activity_photo.max' => 'Ukuran foto kegiatan maksimal 5 MB.',
+            'activity_photos.max' => 'Maksimal 5 bukti foto kegiatan yang dapat diunggah.',
+            'activity_photos.*.image' => 'Setiap bukti foto kegiatan harus berupa file gambar.',
+            'activity_photos.*.mimes' => 'Format foto kegiatan harus JPG, JPEG, atau PNG.',
+            'activity_photos.*.max' => 'Ukuran setiap foto kegiatan maksimal 5 MB.',
             'attendances.*.status.in' => 'Status kehadiran harus Hadir, Izin, Sakit, atau Alpa.',
         ];
     }
