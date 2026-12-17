@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\ForgotPasswordOtpController;
 use App\Http\Controllers\Api\Homeroom\DashboardController as HomeroomDashboardController;
 use App\Http\Controllers\Api\Homeroom\LeaveRequestController as HomeroomLeaveRequestController;
 use App\Http\Controllers\Api\Homeroom\StudentController as HomeroomStudentController;
+use App\Http\Controllers\Api\IndustryMentorController;
 use App\Http\Controllers\Api\MediaController;
 use App\Http\Controllers\Api\ReferenceController;
 use App\Http\Controllers\Api\StudentApiController;
@@ -85,6 +86,15 @@ Route::middleware([EnforceSanctumIdleTimeout::class, 'auth:sanctum'])->group(fun
         Route::get('/leave-requests', [HomeroomLeaveRequestController::class, 'index']);
         Route::get('/leave-requests/{leaveRequest}', [HomeroomLeaveRequestController::class, 'show']);
         Route::put('/leave-requests/{leaveRequest}/verify', [HomeroomLeaveRequestController::class, 'verify']);
+    });
+
+    // Industry Mentor (Pembimbing Industri / DUDI) API
+    Route::prefix('industry')->middleware('role:Pembimbing Industri')->group(function () {
+        Route::get('/dashboard', [IndustryMentorController::class, 'dashboard']);
+        Route::get('/journals', [IndustryMentorController::class, 'journals']);
+        Route::put('/journals/{pklJournal}/validate', [IndustryMentorController::class, 'validateJournal']);
+        Route::get('/placements', [IndustryMentorController::class, 'placements']);
+        Route::put('/placements/{pklPlacement}/assessment', [IndustryMentorController::class, 'saveAssessment']);
     });
 
 });

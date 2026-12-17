@@ -17,6 +17,7 @@ class UserResource extends JsonResource
         $roleName = $this->role?->name;
         $isBK = $this->hasRole('Guru BK') || $roleName === 'Guru BK';
         $isWali = $this->hasRole('Wali Kelas') || $roleName === 'Wali Kelas';
+        $isIndustryMentor = $this->isIndustryMentor();
 
         if ($isBK) {
             $assignedClassrooms = $this->classrooms;
@@ -25,6 +26,9 @@ class UserResource extends JsonResource
             $singleClass = $this->classroom ?? $this->classrooms->first();
             $assignedClassrooms = $singleClass ? collect([$singleClass]) : collect();
             $classroomLabel = $singleClass?->name ?? '';
+        } elseif ($isIndustryMentor) {
+            $assignedClassrooms = collect();
+            $classroomLabel = $this->managedDudis()->pluck('name')->join(', ');
         } else {
             $assignedClassrooms = $this->classrooms;
             $classroomLabel = $this->classrooms->pluck('name')->join(', ');
