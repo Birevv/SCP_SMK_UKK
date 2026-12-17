@@ -173,6 +173,46 @@
             <span>Release Notes &amp; Changelog</span>
         </h2>
 
+        {{-- Versi 1.3.0 (Pembimbing Industri Mobile & API) --}}
+        <div class="rounded-xl border border-blue-200 dark:border-blue-900/60 bg-blue-50/30 dark:bg-blue-950/20 p-4 sm:p-5 text-sm sm:text-base space-y-2.5">
+            <div class="flex items-center justify-between text-slate-900 dark:text-white font-semibold">
+                <span class="text-base sm:text-lg">Versi 1.3.0 (Pembimbing Industri Mobile &amp; API)</span>
+                <span class="text-blue-700 dark:text-blue-400 font-mono text-xs sm:text-sm bg-blue-100 dark:bg-blue-900/60 px-2.5 py-1 rounded-md border border-blue-200 dark:border-blue-800">Versi Terbaru</span>
+            </div>
+            <ul class="text-slate-600 dark:text-slate-300 list-disc list-inside space-y-1.5 leading-relaxed">
+                <li>Dukungan penuh role <strong>Pembimbing Industri (DUDI)</strong> pada aplikasi Mobile dengan 4 tab navigasi (Beranda, Jurnal, Siswa PKL, Profil).</li>
+                <li>Penambahan grup REST API <code>/api/industry/*</code> dengan isolasi akses ketat per DUDI binaan untuk dashboard, daftar dan validasi jurnal PKL, daftar penempatan siswa, serta penyimpanan penilaian Raport PKL.</li>
+                <li>Fitur validasi jurnal PKL (Setujui / Minta Revisi) lengkap dengan pratinjau foto kegiatan on-demand terautentikasi.</li>
+                <li>Form penilaian Raport PKL 5 Tujuan Pembelajaran (TP) Kurikulum Merdeka dengan kalkulasi nilai akhir dan predikat otomatis secara realtime.</li>
+            </ul>
+        </div>
+
+        {{-- Versi 1.2.0 (Sinkronisasi Media & PKL) --}}
+        <div class="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-[#12141c] p-4 sm:p-5 text-sm sm:text-base space-y-2.5">
+            <div class="flex items-center justify-between text-slate-900 dark:text-white font-semibold">
+                <span class="text-base sm:text-lg">Versi 1.2.0 (Media Terautentikasi &amp; Sinkronisasi Izin PKL)</span>
+                <span class="text-slate-600 dark:text-slate-300 font-mono text-xs sm:text-sm bg-slate-100 dark:bg-zinc-800 px-2.5 py-1 rounded-md border border-slate-200 dark:border-zinc-700">14 Des 2026</span>
+            </div>
+            <ul class="text-slate-600 dark:text-slate-300 list-disc list-inside space-y-1.5 leading-relaxed">
+                <li>Endpoint <code>/api/media</code> untuk unduhan bukti foto jurnal dan surat izin yang terautentikasi di lingkungan produksi.</li>
+                <li>Pagination 5 data per halaman pada seluruh layar riwayat aplikasi Mobile.</li>
+                <li>Sinkronisasi otomatis pengajuan Surat Izin/Sakit siswa PKL ke Jurnal PKL dan Dashboard PKL.</li>
+            </ul>
+        </div>
+
+        {{-- Versi 1.1.0 (Modul Jurnal PKL) --}}
+        <div class="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-[#12141c] p-4 sm:p-5 text-sm sm:text-base space-y-2.5">
+            <div class="flex items-center justify-between text-slate-900 dark:text-white font-semibold">
+                <span class="text-base sm:text-lg">Versi 1.1.0 (Modul Jurnal PKL Kelas XII)</span>
+                <span class="text-slate-600 dark:text-slate-300 font-mono text-xs sm:text-sm bg-slate-100 dark:bg-zinc-800 px-2.5 py-1 rounded-md border border-slate-200 dark:border-zinc-700">7 Des 2026</span>
+            </div>
+            <ul class="text-slate-600 dark:text-slate-300 list-disc list-inside space-y-1.5 leading-relaxed">
+                <li>Modul Jurnal PKL khusus siswa Kelas XII terintegrasi dengan Kalender Akademik.</li>
+                <li>Penonaktifan jadwal KBM kelas PKL secara otomatis beserta pengecualian jurnal bagi guru pengajar.</li>
+                <li>Pengingat harian Jurnal PKL dengan batas waktu pengisian 1 hari (H+1).</li>
+            </ul>
+        </div>
+
         {{-- Versi 1.0.1 (Mobile Update) --}}
         <div class="rounded-xl border border-blue-200 dark:border-blue-900/60 bg-blue-50/30 dark:bg-blue-950/20 p-4 sm:p-5 text-sm sm:text-base space-y-2.5">
             <div class="flex items-center justify-between text-slate-900 dark:text-white font-semibold">

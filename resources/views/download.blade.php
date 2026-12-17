@@ -418,7 +418,7 @@
                 {{-- Changelog Cards Container --}}
                 <div class="max-w-4xl mx-auto mt-10 space-y-6">
 
-                    {{-- Versi 1.2.0 (Versi Terbaru) --}}
+                    {{-- Versi 1.3.0 (Versi Terbaru) --}}
                     <div class="rounded-2xl bg-card border border-hairline-strong p-6 sm:p-9 shadow-sheet">
 
                         {{-- Header Rilis --}}
@@ -429,7 +429,70 @@
                                     Versi Terbaru
                                 </span>
                             </div>
-                            <span class="text-xs text-ink-muted tabular-nums">Tanggal Rilis: 14 Desember 2026</span>
+                            <span class="text-xs text-ink-muted tabular-nums">Tanggal Rilis: 17 Desember 2026</span>
+                        </div>
+
+                        {{-- Tujuan Pembaruan --}}
+                        <div class="pt-6">
+                            <h4 class="text-xs font-bold text-ink uppercase tracking-wider">Tujuan Pembaruan:</h4>
+                            <p class="text-sm text-ink-secondary leading-relaxed mt-2">
+                                Menghadirkan akses penuh aplikasi Mobile dan REST API untuk peran Pembimbing Industri (DUDI) agar mitra industri dapat memantau kehadiran siswa PKL harian, memvalidasi jurnal kegiatan beserta bukti foto, dan mengisi penilaian Raport PKL Kurikulum Merdeka langsung dari perangkat seluler.
+                            </p>
+                        </div>
+
+                        {{-- Daftar Pembaruan --}}
+                        <div class="pt-6">
+                            <h4 class="text-xs font-bold text-ink uppercase tracking-wider mb-3">Pembaruan &amp; Perbaikan:</h4>
+                            <ul class="space-y-3 text-sm text-ink-secondary">
+                                <li class="flex items-start gap-3">
+                                    <span class="w-5 h-5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 mt-0.5">
+                                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="m4.5 12.75 6 6 9-13.5" />
+                                        </svg>
+                                    </span>
+                                    <span><strong>Dashboard &amp; Navigasi Khusus Pembimbing Industri:</strong> Akun mitra DUDI kini masuk langsung ke beranda khusus (4 tab: Beranda, Jurnal, Siswa PKL, Profil) berisi ringkasan kehadiran PKL harian, banner antrean jurnal menunggu validasi, progres penilaian raport, dan informasi DUDI binaan.</span>
+                                </li>
+                                <li class="flex items-start gap-3">
+                                    <span class="w-5 h-5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 mt-0.5">
+                                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="m4.5 12.75 6 6 9-13.5" />
+                                        </svg>
+                                    </span>
+                                    <span><strong>Validasi Jurnal PKL &amp; Foto On-Demand:</strong> Pembimbing Industri dapat memfilter jurnal (Menunggu, Disetujui, Perlu Revisi), memeriksa detail kegiatan serta foto bukti kegiatan terautentikasi, dan memberikan persetujuan atau permintaan revisi secara langsung.</span>
+                                </li>
+                                <li class="flex items-start gap-3">
+                                    <span class="w-5 h-5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 mt-0.5">
+                                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="m4.5 12.75 6 6 9-13.5" />
+                                        </svg>
+                                    </span>
+                                    <span><strong>Penilaian Raport PKL 5 Tujuan Pembelajaran (TP):</strong> Input dan pembaruan nilai 5 TP Kurikulum Merdeka (skor 0 hingga 100) dengan kalkulasi nilai akhir dan predikat otomatis (Sangat Kompeten, Kompeten, Cukup Kompeten, Belum Kompeten) beserta deskripsi capaian otomatis.</span>
+                                </li>
+                                <li class="flex items-start gap-3">
+                                    <span class="w-5 h-5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 mt-0.5">
+                                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="m4.5 12.75 6 6 9-13.5" />
+                                        </svg>
+                                    </span>
+                                    <span><strong>REST API Khusus DUDI (<code>/api/industry/*</code>) &amp; Penyempurnaan UI:</strong> Endpoint baru dengan isolasi data per DUDI binaan, perapihan tampilan subtitle header tanpa tanda kosong, serta perbaikan lebar penuh kartu status error.</span>
+                                </li>
+                            </ul>
+                        </div>
+
+                    </div>
+
+                    {{-- Versi 1.2.0 (Rilis Sebelumnya) --}}
+                    <div class="rounded-2xl bg-card border border-hairline p-6 sm:p-8 opacity-90 transition-opacity hover:opacity-100">
+
+                        {{-- Header Rilis --}}
+                        <div class="pb-4 border-b border-hairline flex flex-wrap items-center justify-between gap-3">
+                            <div class="flex items-center gap-3">
+                                <h3 class="text-base sm:text-lg font-bold text-ink">Changelog SCP: Versi 1.2.0</h3>
+                                <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                                    Rilis Sebelumnya
+                                </span>
+                            </div>
+                            <span class="text-xs text-ink-muted tabular-nums">14 Desember 2026</span>
                         </div>
 
                         {{-- Tujuan Pembaruan --}}

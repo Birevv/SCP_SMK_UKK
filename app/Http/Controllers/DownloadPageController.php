@@ -19,10 +19,10 @@ class DownloadPageController extends Controller
         $apkUrl = $this->resolveValidatedApkUrl(config('scp.mobile_apk_url'));
         $apkVersion = is_string(config('scp.mobile_apk_version')) && trim(config('scp.mobile_apk_version')) !== ''
             ? trim(config('scp.mobile_apk_version'))
-            : '1.2.0';
+            : '1.3.0';
         $apkReleasedAt = is_string(config('scp.mobile_apk_released_at')) && trim(config('scp.mobile_apk_released_at')) !== ''
             ? trim(config('scp.mobile_apk_released_at'))
-            : '14 Des 2026';
+            : '17 Des 2026';
         $apkSha256 = is_string(config('scp.mobile_apk_sha256')) && trim(config('scp.mobile_apk_sha256')) !== ''
             ? trim(config('scp.mobile_apk_sha256'))
             : null;
