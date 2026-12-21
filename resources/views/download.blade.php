@@ -418,7 +418,7 @@
                 {{-- Changelog Cards Container --}}
                 <div class="max-w-4xl mx-auto mt-10 space-y-6">
 
-                    {{-- Versi 1.3.0 (Versi Terbaru) --}}
+                    {{-- Versi 1.4.0 (Versi Terbaru) --}}
                     <div class="rounded-2xl bg-card border border-hairline-strong p-6 sm:p-9 shadow-sheet">
 
                         {{-- Header Rilis --}}
@@ -429,7 +429,70 @@
                                     Versi Terbaru
                                 </span>
                             </div>
-                            <span class="text-xs text-ink-muted tabular-nums">Tanggal Rilis: 17 Desember 2026</span>
+                            <span class="text-xs text-ink-muted tabular-nums">Tanggal Rilis: 21 Desember 2026</span>
+                        </div>
+
+                        {{-- Tujuan Pembaruan --}}
+                        <div class="pt-6">
+                            <h4 class="text-xs font-bold text-ink uppercase tracking-wider">Tujuan Pembaruan:</h4>
+                            <p class="text-sm text-ink-secondary leading-relaxed mt-2">
+                                Menambahkan opsi status kehadiran PKL <strong>Libur</strong> untuk memudahkan pelaporan hari libur resmi (seperti Libur Natal) di website maupun aplikasi mobile, menonaktifkan seluruh notifikasi pengisian jurnal pada hari Sabtu dan Minggu, serta memastikan kamera otomatis mati saat tidak diperlukan.
+                            </p>
+                        </div>
+
+                        {{-- Daftar Pembaruan --}}
+                        <div class="pt-6">
+                            <h4 class="text-xs font-bold text-ink uppercase tracking-wider mb-3">Pembaruan &amp; Perbaikan:</h4>
+                            <ul class="space-y-3 text-sm text-ink-secondary">
+                                <li class="flex items-start gap-3">
+                                    <span class="w-5 h-5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 mt-0.5">
+                                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="m4.5 12.75 6 6 9-13.5" />
+                                        </svg>
+                                    </span>
+                                    <span><strong>Status Kehadiran PKL &ldquo;Libur&rdquo;:</strong> Pilihan status <strong>Libur</strong> kini tersedia pada formulir Jurnal PKL di website dan mobile. Saat dipilih, bagian <em>Mode / Lokasi Kerja</em>, <em>Uraian Kegiatan</em>, <em>Catatan Tambahan</em>, dan <em>Bukti Foto</em> otomatis disembunyikan serta tidak wajib diisi.</span>
+                                </li>
+                                <li class="flex items-start gap-3">
+                                    <span class="w-5 h-5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 mt-0.5">
+                                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="m4.5 12.75 6 6 9-13.5" />
+                                        </svg>
+                                    </span>
+                                    <span><strong>Bebas Notifikasi Jurnal di Hari Sabtu &amp; Minggu:</strong> Pengingat isi jurnal PKL, widget peringatan, jadwal scheduler otomatis, serta notifikasi lokal di aplikasi mobile tidak lagi aktif pada akhir pekan.</span>
+                                </li>
+                                <li class="flex items-start gap-3">
+                                    <span class="w-5 h-5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 mt-0.5">
+                                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="m4.5 12.75 6 6 9-13.5" />
+                                        </svg>
+                                    </span>
+                                    <span><strong>Penonaktifan Kamera Otomatis di Web:</strong> Stream kamera realtime kini langsung dihentikan ketika komponen disembunyikan atau dilepas dari DOM (termasuk saat status jurnal diubah menjadi <strong>Libur</strong>).</span>
+                                </li>
+                                <li class="flex items-start gap-3">
+                                    <span class="w-5 h-5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 mt-0.5">
+                                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="m4.5 12.75 6 6 9-13.5" />
+                                        </svg>
+                                    </span>
+                                    <span><strong>Sinkronisasi Rekap &amp; Validasi Industri:</strong> Hari berstatus <strong>Libur</strong> tidak dihitung sebagai Alpa pada rekapitulasi PKL, dan tampil dengan badge netral di tabel web, cetak/ekspor bulanan, serta aplikasi Pembimbing Industri.</span>
+                                </li>
+                            </ul>
+                        </div>
+
+                    </div>
+
+                    {{-- Versi 1.3.0 (Rilis Sebelumnya) --}}
+                    <div class="rounded-2xl bg-card border border-hairline p-6 sm:p-8 opacity-90 transition-opacity hover:opacity-100">
+
+                        {{-- Header Rilis --}}
+                        <div class="pb-4 border-b border-hairline flex flex-wrap items-center justify-between gap-3">
+                            <div class="flex items-center gap-3">
+                                <h3 class="text-base sm:text-lg font-bold text-ink">Changelog SCP: Versi 1.3.0</h3>
+                                <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                                    Rilis Sebelumnya
+                                </span>
+                            </div>
+                            <span class="text-xs text-ink-muted tabular-nums">17 Desember 2026</span>
                         </div>
 
                         {{-- Tujuan Pembaruan --}}

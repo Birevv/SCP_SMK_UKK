@@ -34,6 +34,7 @@ class DownloadPageTest extends TestCase
         $response->assertSee('Pasang & Masuk');
         $response->assertSee('Riwayat Pembaruan');
         $response->assertSee("Changelog SCP: Versi {$apkVersion}");
+        $response->assertSee('Changelog SCP: Versi 1.3.0');
         $response->assertSee('Changelog SCP: Versi 1.2.0');
         $response->assertSee('Changelog SCP — Versi 1.1.0');
         $response->assertSee('Changelog SCP — Versi 1.0.2');
