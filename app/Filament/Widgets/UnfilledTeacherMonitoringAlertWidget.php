@@ -35,7 +35,7 @@ class UnfilledTeacherMonitoringAlertWidget extends Widget
         }
 
         $now = Carbon::now('Asia/Jakarta');
-        if ($now->day > 7) {
+        if ($now->isWeekend() || $now->day > 7) {
             return false;
         }
 
@@ -111,7 +111,7 @@ class UnfilledTeacherMonitoringAlertWidget extends Widget
 
         return [
             'monthLabel' => $now->copy()->locale('id')->translatedFormat('F Y'),
-            'pendingDudis' => $user ? static::resolvePendingDudis($user, $now) : [],
+            'pendingDudis' => ($user && ! $now->isWeekend()) ? static::resolvePendingDudis($user, $now) : [],
             'createUrl' => PklMonitoringReportResource::getUrl('create'),
         ];
     }

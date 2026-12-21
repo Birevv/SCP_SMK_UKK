@@ -48,8 +48,8 @@
                                 <x-filament::icon icon="heroicon-o-briefcase" class="h-5 w-5 text-teal-600 dark:text-teal-400" />
                                 <span class="text-base font-bold text-gray-900 dark:text-white">{{ $pkl['event_title'] ?? 'Periode PKL Aktif' }}</span>
                             </div>
-                            <x-filament::badge color="{{ $pkl['has_filled_today'] ? 'success' : 'warning' }}" size="sm">
-                                {{ $pkl['has_filled_today'] ? 'Jurnal Hari Ini Sudah Diisi' : 'Jurnal Hari Ini Belum Diisi' }}
+                            <x-filament::badge color="{{ $pkl['has_filled_today'] ? 'success' : (!empty($pkl['is_weekend_optional']) ? 'gray' : 'warning') }}" size="sm">
+                                {{ $pkl['has_filled_today'] ? 'Jurnal Hari Ini Sudah Diisi' : (!empty($pkl['is_weekend_optional']) ? 'Akhir Pekan (Opsional)' : 'Jurnal Hari Ini Belum Diisi') }}
                             </x-filament::badge>
                         </div>
                     </x-slot>

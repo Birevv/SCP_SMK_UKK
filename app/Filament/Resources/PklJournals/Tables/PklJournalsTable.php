@@ -61,6 +61,7 @@ class PklJournalsTable
                         'Hadir' => 'success',
                         'Sakit' => 'warning',
                         'Izin' => 'info',
+                        'Libur' => 'gray',
                         default => 'gray',
                     }),
 
@@ -102,6 +103,7 @@ class PklJournalsTable
 
                 TextColumn::make('activity_description')
                     ->label('Uraian Kegiatan')
+                    ->placeholder('-')
                     ->limit(40)
                     ->wrap(),
 
@@ -184,6 +186,7 @@ class PklJournalsTable
                         'Hadir' => 'Hadir',
                         'Sakit' => 'Sakit',
                         'Izin' => 'Izin',
+                        'Libur' => 'Libur',
                     ]),
                 SelectFilter::make('work_mode')
                     ->label('Mode Kerja')

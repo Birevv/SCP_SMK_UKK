@@ -60,21 +60,28 @@ class StudentPklJournalController extends Controller
             return $this->errorResponse($check['reason'] ?? 'Pengisian Jurnal PKL tidak diizinkan.', 422);
         }
 
+        $isHoliday = ($data['status'] ?? 'Hadir') === 'Libur';
+
         $uploadedPhotos = [];
-        if ($request->hasFile('activity_photos')) {
-            foreach ($request->file('activity_photos') as $file) {
-                if ($file && count($uploadedPhotos) < PklJournal::MAX_MULTI_PHOTOS) {
-                    $uploadedPhotos[] = $file->store('pkl_journal_photos', 'public');
+        if (! $isHoliday) {
+            if ($request->hasFile('activity_photos')) {
+                foreach ($request->file('activity_photos') as $file) {
+                    if ($file && count($uploadedPhotos) < PklJournal::MAX_MULTI_PHOTOS) {
+                        $uploadedPhotos[] = $file->store('pkl_journal_photos', 'public');
+                    }
                 }
             }
-        }
-        if ($request->hasFile('activity_photo') && count($uploadedPhotos) < PklJournal::MAX_MULTI_PHOTOS) {
-            $uploadedPhotos[] = $request->file('activity_photo')->store('pkl_journal_photos', 'public');
+            if ($request->hasFile('activity_photo') && count($uploadedPhotos) < PklJournal::MAX_MULTI_PHOTOS) {
+                $uploadedPhotos[] = $request->file('activity_photo')->store('pkl_journal_photos', 'public');
+            }
         }
 
-        if (! empty($uploadedPhotos)) {
+        if (! $isHoliday && ! empty($uploadedPhotos)) {
             $data['activity_photos'] = $uploadedPhotos;
             $data['activity_photo'] = $uploadedPhotos[0];
+        } elseif ($isHoliday) {
+            $data['activity_photos'] = null;
+            $data['activity_photo'] = null;
         } else {
             unset($data['activity_photos'], $data['activity_photo']);
         }
@@ -92,7 +99,11 @@ class StudentPklJournalController extends Controller
         if ($activePlacement?->dudi) {
             $data['workplace_name'] = $activePlacement->dudi->name;
         }
-        if (($data['status'] ?? 'Hadir') === 'Hadir') {
+        if ($isHoliday) {
+            $data['work_mode'] = null;
+            $data['activity_description'] = null;
+            $data['notes'] = null;
+        } elseif (($data['status'] ?? 'Hadir') === 'Hadir') {
             $data['work_mode'] = $data['work_mode'] ?? 'WFO';
         } else {
             $data['work_mode'] = null;
@@ -151,7 +162,14 @@ class StudentPklJournalController extends Controller
             $data['workplace_name'] = $lockedDudiName;
         }
 
-        if (($data['status'] ?? $pklJournal->status) === 'Hadir') {
+        $effectiveStatus = $data['status'] ?? $pklJournal->status;
+        $isHoliday = $effectiveStatus === 'Libur';
+
+        if ($isHoliday) {
+            $data['work_mode'] = null;
+            $data['activity_description'] = null;
+            $data['notes'] = null;
+        } elseif ($effectiveStatus === 'Hadir') {
             $data['work_mode'] = $data['work_mode'] ?? $pklJournal->work_mode ?? 'WFO';
         } else {
             $data['work_mode'] = null;
@@ -161,7 +179,17 @@ class StudentPklJournalController extends Controller
         $hasExistingPhotosParam = $request->exists('existing_photos');
         $hasNewFiles = $request->hasFile('activity_photos') || $request->hasFile('activity_photo');
 
-        if ($hasExistingPhotosParam || $hasNewFiles) {
+        if ($isHoliday) {
+            foreach ($currentPhotos as $oldPath) {
+                $isSharedLeaveAttachment = $pklJournal->leave_request_id !== null
+                    && str_starts_with($oldPath, 'leave_attachments/');
+                if (! $isSharedLeaveAttachment && Storage::disk('public')->exists($oldPath)) {
+                    Storage::disk('public')->delete($oldPath);
+                }
+            }
+            $data['activity_photos'] = null;
+            $data['activity_photo'] = null;
+        } elseif ($hasExistingPhotosParam || $hasNewFiles) {
             $keptPhotos = [];
             if ($hasExistingPhotosParam) {
                 $requestedExisting = $request->input('existing_photos', []);

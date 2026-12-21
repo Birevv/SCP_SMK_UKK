@@ -254,7 +254,7 @@ class IndustryMentorController extends Controller
             $query->where('validation_status', $validationStatus);
         }
 
-        if ($request->filled('status') && in_array($request->input('status'), ['Hadir', 'Izin', 'Sakit'], true)) {
+        if ($request->filled('status') && in_array($request->input('status'), ['Hadir', 'Izin', 'Sakit', 'Libur'], true)) {
             $query->where('status', $request->input('status'));
         }
 

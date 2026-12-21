@@ -164,4 +164,53 @@ class UnfilledJournalAlertTest extends TestCase
 
         Carbon::setTestNow();
     }
+
+    public function test_no_teaching_journal_alert_or_api_pending_journals_on_saturday_and_sunday(): void
+    {
+        $guruRole = Role::firstOrCreate(['name' => 'Guru', 'guard_name' => 'web']);
+        $teacher = User::factory()->create(['role_id' => $guruRole->id]);
+        $teacher->assignRole('Guru');
+
+        $classroom = Classroom::factory()->create();
+        $room = Room::factory()->create();
+        $academicYear = AcademicYear::create(['name' => '2025/2026', 'is_active' => true]);
+        $subject = Subject::create(['name' => 'Pemrograman Mobile']);
+
+        SystemConfiguration::create([
+            'active_cycle' => 'Putaran 1',
+            'is_schedule_locked' => false,
+        ]);
+
+        // Buat jadwal Jumat yang belum diisi jurnalnya; pada Sabtu & Minggu tidak boleh ada notifikasi isi jurnal
+        Schedule::create([
+            'academic_year_id' => $academicYear->id,
+            'teacher_id' => $teacher->id,
+            'classroom_id' => $classroom->id,
+            'room_id' => $room->id,
+            'subject_id' => $subject->id,
+            'day_of_week' => 'Jumat',
+            'start_time' => '08:00:00',
+            'end_time' => '10:00:00',
+            'cycle_type' => 'Putaran 1',
+        ]);
+
+        foreach ([
+            '2026-10-24 14:40:00', // Sabtu
+            '2026-10-25 14:40:00', // Minggu
+        ] as $weekendTimestamp) {
+            Carbon::setTestNow(Carbon::parse($weekendTimestamp, 'Asia/Jakarta'));
+
+            $this->actingAs($teacher);
+            Livewire::test(UnfilledJournalAlertWidget::class)
+                ->assertDontSee('Peringatan: Jurnal Mengajar Belum Diisi!');
+
+            $this->actingAs($teacher, 'sanctum');
+            $this->getJson('/api/teacher/dashboard')
+                ->assertStatus(200)
+                ->assertJsonCount(0, 'data.today_schedules')
+                ->assertJsonCount(0, 'data.pending_journals');
+        }
+
+        Carbon::setTestNow();
+    }
 }

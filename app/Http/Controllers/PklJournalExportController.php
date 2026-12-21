@@ -89,7 +89,7 @@ class PklJournalExportController extends Controller
             $sheet->setCellValueExplicit("C{$row}", $this->sanitizeSpreadsheetValue($journal->status), DataType::TYPE_STRING);
             $sheet->setCellValueExplicit("D{$row}", $this->sanitizeSpreadsheetValue($journal->work_mode ?? '-'), DataType::TYPE_STRING);
             $sheet->setCellValueExplicit("E{$row}", $this->sanitizeSpreadsheetValue($journal->resolved_workplace_name ?? '-'), DataType::TYPE_STRING);
-            $sheet->setCellValueExplicit("F{$row}", $this->sanitizeSpreadsheetValue($journal->activity_description), DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("F{$row}", $this->sanitizeSpreadsheetValue($journal->activity_description ?: '-'), DataType::TYPE_STRING);
             $sheet->setCellValueExplicit("G{$row}", $this->sanitizeSpreadsheetValue($journal->notes ?? '-'), DataType::TYPE_STRING);
             $row++;
         }
@@ -256,6 +256,7 @@ class PklJournalExportController extends Controller
             'hadir' => $syncedAttendance['hadir'],
             'sakit' => $syncedAttendance['sakit'],
             'izin' => $syncedAttendance['izin'],
+            'libur' => $syncedAttendance['libur'] ?? $journals->where('status', 'Libur')->count(),
             'alpa' => $syncedAttendance['alpa'],
             'wfo' => $journals->where('work_mode', 'WFO')->count(),
             'wfa' => $journals->where('work_mode', 'WFA')->count(),

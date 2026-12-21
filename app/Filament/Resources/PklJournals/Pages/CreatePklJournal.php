@@ -101,7 +101,13 @@ class CreatePklJournal extends CreateRecord
         if ($activePlacement?->dudi) {
             $data['workplace_name'] = $activePlacement->dudi->name;
         }
-        if (($data['status'] ?? 'Hadir') !== 'Hadir') {
+        if (($data['status'] ?? 'Hadir') === 'Libur') {
+            $data['work_mode'] = null;
+            $data['activity_description'] = null;
+            $data['notes'] = null;
+            $data['activity_photo'] = null;
+            $data['activity_photos'] = null;
+        } elseif (($data['status'] ?? 'Hadir') !== 'Hadir') {
             $data['work_mode'] = null;
         } elseif (empty($data['work_mode'])) {
             $data['work_mode'] = 'WFO';

@@ -154,15 +154,21 @@ class PklJournalForm
 
                 Select::make('status')
                     ->label('Status Kehadiran PKL')
-                    ->options([
-                        'Hadir' => 'Hadir PKL',
-                        'Sakit' => 'Sakit',
-                        'Izin' => 'Izin',
-                    ])
+                    ->options(PklJournal::STATUSES)
                     ->default('Hadir')
                     ->selectablePlaceholder(false)
                     ->required()
-                    ->live(),
+                    ->live()
+                    ->afterStateUpdated(function ($state, Set $set): void {
+                        if ($state !== 'Hadir') {
+                            $set('work_mode', null);
+                        }
+                        if ($state === 'Libur') {
+                            $set('activity_description', null);
+                            $set('notes', null);
+                            $set('activity_photos', []);
+                        }
+                    }),
 
                 Select::make('work_mode')
                     ->label('Mode / Lokasi Kerja')
@@ -170,6 +176,7 @@ class PklJournalForm
                     ->default('WFO')
                     ->selectablePlaceholder(false)
                     ->visible(fn (Get $get) => ($get('status') ?? 'Hadir') === 'Hadir')
+                    ->disabled(fn (Get $get) => ($get('status') ?? 'Hadir') !== 'Hadir')
                     ->required(fn (Get $get) => ($get('status') ?? 'Hadir') === 'Hadir')
                     ->helperText('Pilih WFO (di kantor/DUDI), WFA, WFC, atau WFH sesuai penugasan hari ini.'),
 
@@ -216,13 +223,19 @@ class PklJournalForm
                     ->required(fn (Get $get) => ($get('status') ?? 'Hadir') === 'Hadir'),
 
                 Textarea::make('activity_description')
-                    ->required()
+                    ->hidden(fn (Get $get) => ($get('status') ?? 'Hadir') === 'Libur')
+                    ->required(fn (Get $get) => ($get('status') ?? 'Hadir') !== 'Libur')
+                    ->disabled(fn (Get $get) => ($get('status') ?? 'Hadir') === 'Libur')
+                    ->dehydrated(fn (Get $get) => ($get('status') ?? 'Hadir') !== 'Libur')
                     ->columnSpanFull()
                     ->rows(4)
                     ->label('Uraian Kegiatan / Pekerjaan PKL')
                     ->placeholder('Tuliskan ringkasan kegiatan atau pekerjaan yang dilakukan selama PKL hari ini...'),
 
                 Textarea::make('notes')
+                    ->hidden(fn (Get $get) => ($get('status') ?? 'Hadir') === 'Libur')
+                    ->disabled(fn (Get $get) => ($get('status') ?? 'Hadir') === 'Libur')
+                    ->dehydrated(fn (Get $get) => ($get('status') ?? 'Hadir') !== 'Libur')
                     ->columnSpanFull()
                     ->rows(2)
                     ->label('Catatan Tambahan / Kendala')
@@ -243,6 +256,9 @@ class PklJournalForm
                     ->columnSpanFull()
                     ->label('Bukti Foto Kegiatan PKL (Realtime, Maks. 5 Foto)')
                     ->helperText('Ambil hingga 5 foto kegiatan PKL secara langsung menggunakan kamera perangkat. Minimal 1 foto wajib diambil saat status Hadir.')
+                    ->hidden(fn (Get $get) => ($get('status') ?? 'Hadir') === 'Libur')
+                    ->disabled(fn (Get $get) => ($get('status') ?? 'Hadir') === 'Libur')
+                    ->dehydrated(fn (Get $get) => ($get('status') ?? 'Hadir') !== 'Libur')
                     ->required(fn (Get $get) => ! app()->runningUnitTests() && ($get('status') ?? 'Hadir') === 'Hadir')
                     ->validationMessages([
                         'required' => 'Bukti foto kegiatan PKL wajib diambil secara realtime.',

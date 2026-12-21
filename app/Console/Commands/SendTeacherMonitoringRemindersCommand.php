@@ -25,6 +25,12 @@ class SendTeacherMonitoringRemindersCommand extends Command
     {
         $now = Carbon::now('Asia/Jakarta');
 
+        if (! $this->option('force') && $now->isWeekend()) {
+            $this->info('Lewati: pengingat monitoring guru tidak dikirim pada hari Sabtu dan Minggu.');
+
+            return self::SUCCESS;
+        }
+
         if (! $this->option('force') && $now->day > 3) {
             $this->info('Lewati: pengingat monitoring guru hanya dijadwalkan pada awal bulan (tanggal 1 sampai 3).');
 

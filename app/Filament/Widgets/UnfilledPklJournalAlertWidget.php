@@ -5,6 +5,7 @@ namespace App\Filament\Widgets;
 use App\Models\User;
 use App\Services\PklService;
 use App\Support\PermissionHelper;
+use Carbon\Carbon;
 use Filament\Facades\Filament;
 use Filament\Widgets\Widget;
 use Illuminate\Support\Facades\Auth;
@@ -34,6 +35,10 @@ class UnfilledPklJournalAlertWidget extends Widget
             return false;
         }
 
+        if (Carbon::now('Asia/Jakarta')->isWeekend()) {
+            return false;
+        }
+
         return app(PklService::class)->isStudentInPklWindow($user);
     }
 
@@ -41,7 +46,7 @@ class UnfilledPklJournalAlertWidget extends Widget
     {
         /** @var User|null $user */
         $user = Auth::user();
-        if (! $user) {
+        if (! $user || Carbon::now('Asia/Jakarta')->isWeekend()) {
             return [
                 'pklWindow' => ['is_active' => false, 'pending_dates' => []],
             ];

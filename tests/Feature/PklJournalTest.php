@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\AcademicEventCategory;
+use App\Filament\Resources\PklJournals\Pages\CreatePklJournal;
 use App\Filament\Resources\PklJournals\PklJournalResource;
 use App\Filament\Widgets\StudentAttendanceWidget;
 use App\Filament\Widgets\UnfilledPklJournalAlertWidget;
@@ -21,9 +22,11 @@ use App\Models\SystemConfiguration;
 use App\Models\User;
 use App\Services\PklService;
 use Carbon\Carbon;
+use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
+use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role as SpatieRole;
 use Tests\TestCase;
 
@@ -292,5 +295,166 @@ class PklJournalTest extends TestCase
         $this->getJson('/api/student/schedules/today')
             ->assertStatus(200)
             ->assertJsonCount(1, 'data');
+    }
+
+    public function test_no_pkl_journal_notifications_or_alerts_on_saturday_and_sunday(): void
+    {
+        $academicYear = AcademicYear::create([
+            'name' => '2026/2027',
+            'start_date' => '2026-07-01',
+            'end_date' => '2027-06-30',
+            'is_active' => true,
+        ]);
+        SystemConfiguration::create(['active_cycle' => 'Putaran 1', 'is_schedule_locked' => false]);
+        $this->createPklEvent($academicYear);
+
+        [$studentXII] = $this->createStudentWithGrade('XII', 'siswa12_weekend');
+        $pklService = app(PklService::class);
+
+        // Sengaja TIDAK mengisi jurnal hari Jumat (2026-12-18) untuk memastikan Sabtu & Minggu tetap bebas notifikasi
+        foreach ([
+            '2026-12-19 15:30:00', // Sabtu
+            '2026-12-20 15:30:00', // Minggu
+        ] as $weekendTimestamp) {
+            Carbon::setTestNow(Carbon::parse($weekendTimestamp, 'Asia/Jakarta'));
+
+            $window = $pklService->resolvePklJournalWindow($studentXII);
+            $this->assertTrue($window['is_weekend_optional']);
+            $this->assertEmpty($window['pending_dates']);
+            $this->assertNull($window['deadline_label']);
+
+            $this->actingAs($studentXII);
+            $this->assertFalse(UnfilledPklJournalAlertWidget::canView());
+            Livewire::test(UnfilledPklJournalAlertWidget::class)
+                ->assertDontSee('Pengingat Pengisian Jurnal PKL');
+
+            $this->artisan('pkl:send-reminders', ['--slot' => 'afternoon'])
+                ->assertExitCode(0);
+            $this->artisan('pkl:send-reminders', ['--slot' => 'evening'])
+                ->assertExitCode(0);
+            $this->assertSame(0, DB::table('notifications')->where('notifiable_id', $studentXII->id)->count());
+
+            $this->actingAs($studentXII, 'sanctum');
+            $this->getJson('/api/student/dashboard')
+                ->assertStatus(200)
+                ->assertJsonPath('data.pkl_status.is_weekend_optional', true)
+                ->assertJsonCount(0, 'data.pkl_status.pending_dates');
+        }
+    }
+
+    public function test_student_can_submit_libur_pkl_journal_via_api_and_filament_with_disabled_fields(): void
+    {
+        $academicYear = AcademicYear::create([
+            'name' => '2026/2027',
+            'start_date' => '2026-07-01',
+            'end_date' => '2027-06-30',
+            'is_active' => true,
+        ]);
+        SystemConfiguration::create(['active_cycle' => 'Putaran 1', 'is_schedule_locked' => false]);
+        $this->createPklEvent($academicYear);
+
+        [$studentApi] = $this->createStudentWithGrade('XII', 'siswa12_libur_api');
+        [$studentWeb] = $this->createStudentWithGrade('XII', 'siswa12_libur_web');
+
+        // 1. Submit Libur via API tanpa mode kerja, uraian kegiatan, catatan, maupun foto (contoh: Libur Natal)
+        Carbon::setTestNow(Carbon::parse('2026-12-25 10:00:00', 'Asia/Jakarta'));
+        $this->actingAs($studentApi, 'sanctum');
+
+        $storeRes = $this->postJson('/api/student/pkl-journals', [
+            'date' => '2026-12-25',
+            'status' => 'Libur',
+            'workplace_name' => 'PT Teknologi Nusantara',
+        ]);
+
+        $storeRes->assertStatus(201)
+            ->assertJsonPath('data.status', 'Libur')
+            ->assertJsonPath('data.work_mode', null)
+            ->assertJsonPath('data.activity_description', null)
+            ->assertJsonPath('data.notes', null)
+            ->assertJsonPath('data.activity_photo', null);
+
+        $savedApiJournal = PklJournal::where('student_id', $studentApi->id)->whereDate('date', '2026-12-25')->firstOrFail();
+        $this->assertSame('Libur', $savedApiJournal->status);
+        $this->assertNull($savedApiJournal->work_mode);
+        $this->assertNull($savedApiJournal->activity_description);
+        $this->assertNull($savedApiJournal->notes);
+
+        // 2. Ubah jurnal Hadir menjadi Libur via API -> mode kerja, uraian, catatan, foto dikosongkan otomatis
+        $hadirJournal = PklJournal::create([
+            'student_id' => $studentApi->id,
+            'date' => '2026-12-24',
+            'status' => 'Hadir',
+            'work_mode' => 'WFO',
+            'workplace_name' => 'PT Teknologi Nusantara',
+            'activity_description' => 'Integrasi modul pembayaran',
+            'notes' => 'Berjalan lancar',
+        ]);
+
+        $this->putJson("/api/student/pkl-journals/{$hadirJournal->id}", [
+            'status' => 'Libur',
+            'work_mode' => 'WFH',
+            'activity_description' => 'Harusnya diabaikan',
+            'notes' => 'Harusnya diabaikan',
+        ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'Libur')
+            ->assertJsonPath('data.work_mode', null)
+            ->assertJsonPath('data.activity_description', null)
+            ->assertJsonPath('data.notes', null);
+    }
+
+    public function test_student_can_submit_libur_pkl_journal_via_filament_form_with_disabled_fields(): void
+    {
+        $academicYear = AcademicYear::create([
+            'name' => '2026/2027',
+            'start_date' => '2026-07-01',
+            'end_date' => '2027-06-30',
+            'is_active' => true,
+        ]);
+        SystemConfiguration::create(['active_cycle' => 'Putaran 1', 'is_schedule_locked' => false]);
+        $this->createPklEvent($academicYear);
+
+        [$studentWeb] = $this->createStudentWithGrade('XII', 'siswa12_libur_web');
+        $createPerm = Permission::firstOrCreate(['name' => 'Create:PklJournal', 'guard_name' => 'web']);
+        $viewAnyPerm = Permission::firstOrCreate(['name' => 'ViewAny:PklJournal', 'guard_name' => 'web']);
+        $studentWeb->givePermissionTo([$createPerm, $viewAnyPerm]);
+        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+
+        Carbon::setTestNow(Carbon::parse('2026-12-25 10:00:00', 'Asia/Jakarta'));
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        $this->actingAs($studentWeb);
+
+        Livewire::test(CreatePklJournal::class)
+            ->assertOk()
+            ->fillForm([
+                'date' => '2026-12-25',
+                'status' => 'Libur',
+                'workplace_name' => 'PT Teknologi Nusantara',
+            ])
+            ->assertFormFieldIsHidden('work_mode')
+            ->assertFormFieldIsHidden('activity_description')
+            ->assertFormFieldIsHidden('notes')
+            ->assertFormFieldIsHidden('activity_photos')
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $savedWebJournal = PklJournal::where('student_id', $studentWeb->id)->whereDate('date', '2026-12-25')->firstOrFail();
+        $this->assertSame('Libur', $savedWebJournal->status);
+        $this->assertNull($savedWebJournal->work_mode);
+        $this->assertNull($savedWebJournal->activity_description);
+        $this->assertNull($savedWebJournal->notes);
+        $this->assertNull($savedWebJournal->activity_photo);
+
+        // Pastikan tanggal berstatus Libur tidak dihitung sebagai Alpa pada rekap PKL
+        Carbon::setTestNow(Carbon::parse('2026-12-28 10:00:00', 'Asia/Jakarta'));
+        $summary = app(PklService::class)->resolveAttendanceSummaryForPlacement(
+            null,
+            Carbon::parse('2026-12-25'),
+            Carbon::parse('2026-12-26'),
+            $studentWeb,
+            true
+        );
+        $this->assertSame(1, $summary['libur']);
+        $this->assertSame(0, $summary['alpa']);
     }
 }

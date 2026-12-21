@@ -21,6 +21,13 @@ class PklJournal extends Model
     {
         return 'activity_photos';
     }
+    public const STATUSES = [
+        'Hadir' => 'Hadir PKL',
+        'Sakit' => 'Sakit',
+        'Izin' => 'Izin',
+        'Libur' => 'Libur',
+    ];
+
     public const WORK_MODES = [
         'WFO' => 'WFO (Work From Office)',
         'WFA' => 'WFA (Work From Anywhere)',

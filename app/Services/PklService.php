@@ -374,6 +374,7 @@ class PklService
         $hadir = 0;
         $sakit = 0;
         $izin = 0;
+        $libur = 0;
         foreach ($statusByDate as $status) {
             if ($status === 'Hadir') {
                 $hadir++;
@@ -381,6 +382,8 @@ class PklService
                 $sakit++;
             } elseif ($status === 'Izin') {
                 $izin++;
+            } elseif ($status === 'Libur') {
+                $libur++;
             }
         }
 
@@ -405,6 +408,7 @@ class PklService
             'hadir' => $hadir,
             'sakit' => $sakit,
             'izin' => $izin,
+            'libur' => $libur,
             'alpa' => $alpa,
             'pending_leaves' => $pendingLeavesCount,
             'total' => $hadir + $sakit + $izin,
@@ -429,13 +433,14 @@ class PklService
             $tone = match ($journal->status) {
                 'Hadir' => 'success',
                 'Sakit', 'Izin' => 'warning',
+                'Libur' => 'info',
                 default => 'gray',
             };
 
             return [
                 'status' => $journal->status,
                 'tone' => $tone,
-                'is_scheduled' => true,
+                'is_scheduled' => $journal->status !== 'Libur',
             ];
         }
 
@@ -926,36 +931,43 @@ class PklService
             ->whereDate('date', $yesterday->toDateString())
             ->exists();
 
+        $isWeekendToday = $today->isWeekend();
         $isMandatoryToday = $todayEvent !== null && $this->isMandatoryPklDay($today, $grade);
         $isMandatoryYesterday = $yesterdayEvent !== null && $this->isMandatoryPklDay($yesterday, $grade);
         $hasUnfilledYesterday = $isMandatoryYesterday && ! $yesterdayFilled;
 
         $pendingDates = [];
-        if ($hasUnfilledYesterday) {
-            $pendingDates[] = [
-                'date' => $yesterday->toDateString(),
-                'date_label' => $yesterday->copy()->locale('id')->translatedFormat('l, d M Y'),
-                'deadline_at' => $yesterday->copy()->addDay()->endOfDay()->toIso8601String(),
-                'deadline_label' => 'Hari ini, 23:59 WIB',
-            ];
+        if (! $isWeekendToday) {
+            if ($hasUnfilledYesterday) {
+                $pendingDates[] = [
+                    'date' => $yesterday->toDateString(),
+                    'date_label' => $yesterday->copy()->locale('id')->translatedFormat('l, d M Y'),
+                    'deadline_at' => $yesterday->copy()->addDay()->endOfDay()->toIso8601String(),
+                    'deadline_label' => 'Hari ini, 23:59 WIB',
+                ];
+            }
+
+            if ($isMandatoryToday && ! $todayFilled) {
+                $pendingDates[] = [
+                    'date' => $today->toDateString(),
+                    'date_label' => $today->copy()->locale('id')->translatedFormat('l, d M Y'),
+                    'deadline_at' => $today->copy()->addDay()->endOfDay()->toIso8601String(),
+                    'deadline_label' => 'Besok, 23:59 WIB',
+                ];
+            }
         }
 
-        if ($isMandatoryToday && ! $todayFilled) {
-            $pendingDates[] = [
-                'date' => $today->toDateString(),
-                'date_label' => $today->copy()->locale('id')->translatedFormat('l, d M Y'),
-                'deadline_at' => $today->copy()->addDay()->endOfDay()->toIso8601String(),
-                'deadline_label' => 'Besok, 23:59 WIB',
-            ];
-        }
+        $deadlineAt = $isWeekendToday
+            ? null
+            : ($hasUnfilledYesterday
+                ? $yesterday->copy()->addDay()->endOfDay()
+                : ($todayEvent ? $today->copy()->addDay()->endOfDay() : null));
 
-        $deadlineAt = $hasUnfilledYesterday
-            ? $yesterday->copy()->addDay()->endOfDay()
-            : ($todayEvent ? $today->copy()->addDay()->endOfDay() : null);
-
-        $deadlineLabel = $hasUnfilledYesterday
-            ? 'Batas pengisian jurnal kemarin: Hari ini, 23:59 WIB'
-            : ($todayEvent ? 'Batas pengisian hari ini: Besok, 23:59 WIB' : null);
+        $deadlineLabel = $isWeekendToday
+            ? null
+            : ($hasUnfilledYesterday
+                ? 'Batas pengisian jurnal kemarin: Hari ini, 23:59 WIB'
+                : ($todayEvent ? 'Batas pengisian hari ini: Besok, 23:59 WIB' : null));
 
         $filledCount = PklJournal::where('student_id', $student->id)
             ->whereBetween('date', [$activeEvent->start_date->toDateString(), $activeEvent->end_date->toDateString()])

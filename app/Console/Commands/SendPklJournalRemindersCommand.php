@@ -20,6 +20,13 @@ class SendPklJournalRemindersCommand extends Command
     public function handle(PklService $pklService): int
     {
         $now = Carbon::now('Asia/Jakarta');
+
+        if ($now->isWeekend()) {
+            $this->info('Lewati: pengingat Jurnal PKL tidak dikirim pada hari Sabtu dan Minggu.');
+
+            return self::SUCCESS;
+        }
+
         $slot = (string) $this->option('slot');
         $todayStr = $now->toDateString();
 

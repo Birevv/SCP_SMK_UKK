@@ -174,8 +174,20 @@ class PklRevisionAuditTest extends TestCase
             'status' => 'Aktif',
         ]);
 
-        // Awal bulan (2 Jan 2027) sebelum guru mengisi laporan monitoring: widget alert tampil & command mengirim 1 notifikasi
+        // Pada hari Sabtu (2 Jan 2027) & Minggu (3 Jan 2027): tidak ada notifikasi/alert isi jurnal
         $this->actingAs($guru);
+        Carbon::setTestNow(Carbon::parse('2027-01-02 09:00:00', 'Asia/Jakarta'));
+        $this->assertFalse(UnfilledTeacherMonitoringAlertWidget::canView());
+        Artisan::call('pkl:send-teacher-monitoring-reminders');
+        $this->assertSame(0, DB::table('notifications')->where('notifiable_id', $guru->id)->count());
+
+        Carbon::setTestNow(Carbon::parse('2027-01-03 09:00:00', 'Asia/Jakarta'));
+        $this->assertFalse(UnfilledTeacherMonitoringAlertWidget::canView());
+        Artisan::call('pkl:send-teacher-monitoring-reminders');
+        $this->assertSame(0, DB::table('notifications')->where('notifiable_id', $guru->id)->count());
+
+        // Awal bulan di hari kerja (Jumat, 1 Jan 2027) sebelum guru mengisi laporan monitoring: widget alert tampil & command mengirim 1 notifikasi
+        Carbon::setTestNow(Carbon::parse('2027-01-01 09:00:00', 'Asia/Jakarta'));
         $this->assertTrue(UnfilledTeacherMonitoringAlertWidget::canView());
 
         Artisan::call('pkl:send-teacher-monitoring-reminders');
@@ -190,7 +202,7 @@ class PklRevisionAuditTest extends TestCase
             ->fillForm([
                 'dudi_id' => $dudi->id,
                 'stage' => 'Monitoring 1',
-                'date' => '2027-01-02',
+                'date' => '2027-01-01',
                 'notes' => 'Siswa aktif dan disiplin mengikuti jam kerja industri.',
             ])
             ->call('create')

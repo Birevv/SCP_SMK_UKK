@@ -10,6 +10,7 @@ use Filament\Actions\DeleteAction;
 use App\Filament\Concerns\PreservesListPaginationOnRedirect;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
 
 class EditPklJournal extends EditRecord
 {
@@ -50,7 +51,21 @@ class EditPklJournal extends EditRecord
             }
         }
 
-        if (($data['status'] ?? $record->status) !== 'Hadir') {
+        $effectiveStatus = $data['status'] ?? $record->status;
+        if ($effectiveStatus === 'Libur') {
+            foreach ($record->getAllPhotoPaths() as $oldPath) {
+                $isSharedLeaveAttachment = $record->leave_request_id !== null
+                    && str_starts_with($oldPath, 'leave_attachments/');
+                if (! $isSharedLeaveAttachment && Storage::disk('public')->exists($oldPath)) {
+                    Storage::disk('public')->delete($oldPath);
+                }
+            }
+            $data['work_mode'] = null;
+            $data['activity_description'] = null;
+            $data['notes'] = null;
+            $data['activity_photo'] = null;
+            $data['activity_photos'] = null;
+        } elseif ($effectiveStatus !== 'Hadir') {
             $data['work_mode'] = null;
         } elseif (empty($data['work_mode'])) {
             $data['work_mode'] = 'WFO';

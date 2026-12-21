@@ -685,6 +685,9 @@
                 geoError: null,
                 _geoWatchId: null,
                 _geoPromise: null,
+                _isDestroyed: false,
+                _boundCleanup: null,
+                _disconnectObserver: null,
 
                 mediaStream: null,
                 currentFacingMode: cfg.defaultFacingMode || 'environment',
@@ -693,18 +696,31 @@
                 isSwitchingCamera: false,
 
                 initComponent() {
-                    window.addEventListener('beforeunload', () => {
+                    this._isDestroyed = false;
+                    this._boundCleanup = () => {
                         this.stopCameraStream();
                         this.stopGeoWatch();
-                    });
-                    window.addEventListener('pagehide', () => {
-                        this.stopCameraStream();
-                        this.stopGeoWatch();
-                    });
+                    };
+                    window.addEventListener('beforeunload', this._boundCleanup);
+                    window.addEventListener('pagehide', this._boundCleanup);
+
+                    // Stop camera if this element is detached from DOM by Livewire morphing
+                    if (typeof MutationObserver !== 'undefined' && this.$el) {
+                        this._disconnectObserver = new MutationObserver(() => {
+                            if (this.$el && !this.$el.isConnected) {
+                                this.destroy();
+                            }
+                        });
+                        this._disconnectObserver.observe(document.body, {
+                            childList: true,
+                            subtree: true,
+                        });
+                    }
 
                     // Start stream using defaultFacingMode first so mobile opens the requested lens before enumerating devices.
                     if (!this.hasItem && !this.isDisabled) {
                         this.$nextTick(() => {
+                            if (this._isDestroyed || (this.$el && !this.$el.isConnected)) return;
                             if (this.enableWatermark) {
                                 this.fetchGeolocation(false);
                             }
@@ -713,6 +729,22 @@
                                 allowGenericFallback: true,
                             });
                         });
+                    }
+                },
+
+                destroy() {
+                    if (this._isDestroyed) return;
+                    this._isDestroyed = true;
+                    this.stopCameraStream();
+                    this.stopGeoWatch();
+                    if (this._boundCleanup) {
+                        window.removeEventListener('beforeunload', this._boundCleanup);
+                        window.removeEventListener('pagehide', this._boundCleanup);
+                        this._boundCleanup = null;
+                    }
+                    if (this._disconnectObserver) {
+                        this._disconnectObserver.disconnect();
+                        this._disconnectObserver = null;
                     }
                 },
 
@@ -1187,6 +1219,13 @@
 
                         if (!stream) {
                             throw lastErr || new Error('Perangkat kamera tujuan tidak tersedia.');
+                        }
+
+                        if (this._isDestroyed || (this.$el && !this.$el.isConnected)) {
+                            stream.getTracks().forEach(track => {
+                                try { track.stop(); } catch (e) {}
+                            });
+                            return false;
                         }
 
                         this.mediaStream = stream;

@@ -129,6 +129,9 @@
             <div class="recap-pill"><strong>Hadir:</strong> {{ $summary['hadir'] }} hari</div>
             <div class="recap-pill"><strong>Sakit:</strong> {{ $summary['sakit'] }} hari</div>
             <div class="recap-pill"><strong>Izin:</strong> {{ $summary['izin'] }} hari</div>
+            @if (! empty($summary['libur']))
+                <div class="recap-pill"><strong>Libur:</strong> {{ $summary['libur'] }} hari</div>
+            @endif
             <div class="recap-pill"><strong>Total Jurnal:</strong> {{ $summary['total'] }} hari</div>
             <div class="recap-pill"><strong>Mode Kerja:</strong> WFO ({{ $summary['wfo'] }}) • WFA ({{ $summary['wfa'] }}) • WFC ({{ $summary['wfc'] }}) • WFH ({{ $summary['wfh'] }})</div>
         </div>
@@ -151,7 +154,7 @@
                         <td>{{ $journal->date?->locale('id')->translatedFormat('d M Y') }}</td>
                         <td class="text-center">{{ $journal->status }}</td>
                         <td class="text-center">{{ $journal->work_mode ?? '-' }}</td>
-                        <td>{{ $journal->activity_description }}</td>
+                        <td>{{ $journal->activity_description ?: '-' }}</td>
                         <td>{{ $journal->notes ?? '-' }}</td>
                     </tr>
                 @empty

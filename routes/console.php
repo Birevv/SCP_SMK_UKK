@@ -10,13 +10,16 @@ Artisan::command('inspire', function () {
 
 Schedule::command('pkl:send-reminders --slot=afternoon')
     ->dailyAt('15:00')
+    ->weekdays()
     ->timezone('Asia/Jakarta');
 
 Schedule::command('pkl:send-reminders --slot=evening')
     ->dailyAt('20:00')
+    ->weekdays()
     ->timezone('Asia/Jakarta');
 
 Schedule::command('pkl:send-teacher-monitoring-reminders')
     ->dailyAt('08:00')
+    ->weekdays()
     ->when(fn () => now('Asia/Jakarta')->day <= 3)
     ->timezone('Asia/Jakarta');
